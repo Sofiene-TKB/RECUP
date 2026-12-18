@@ -94,6 +94,10 @@ final class MinuteAggregator {
             if let a = c.act, a < Analysis.breathAct, let t0 = accFirstT, let t1 = accLastT, t1 - t0 >= 30 {
                 let fs = Double(mags.count) / max(t1 - t0 + 1, 1)
                 c.br = Breathing.fromAcc(x: xs, y: ys, z: zs, fs: fs)
+            } else if let a = c.act, a < Analysis.breathAct * 5, let t0 = accFirstT, let t1 = accLastT, t1 - t0 >= 30 {
+                // moderate movement (bike, weights, slow walk): kept only when the rhythm is clean and plausible
+                let fs = Double(mags.count) / max(t1 - t0 + 1, 1)
+                if let r = Breathing.fromAcc(x: xs, y: ys, z: zs, fs: fs), r >= 10, r <= 55 { c.br = r }
             }
         }
         if c.beats > 0 || c.act != nil { onMinute?(c) }

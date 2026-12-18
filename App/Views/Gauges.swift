@@ -13,6 +13,7 @@ struct GaugeCondition: Equatable {
 /// takes its time to climb (or sink) to it, a tick under the finger every 2 %, a firmer one every 10 %.
 /// What the level asks of you is written beside it and changes as the light moves.
 struct TargetGauge: View {
+    @Environment(\.luxMetal) private var metal
     let title: String
     let unit: String
     let range: ClosedRange<Double>
@@ -78,7 +79,7 @@ struct TargetGauge: View {
                     Spacer(minLength: 0)
                     ZStack(alignment: .top) {
                         Capsule()
-                            .fill(LinearGradient(colors: [Theme.goldLight.opacity(0.95), Theme.gold.opacity(0.75), Theme.goldDeep.opacity(0.55)],
+                            .fill(LinearGradient(colors: [metal.glowLight.opacity(0.95), metal.glow.opacity(0.75), metal.glowDeep.opacity(0.55)],
                                                  startPoint: .top, endPoint: .bottom))
                         // meniscus: a brighter rim that breathes while it moves
                         Capsule().fill(Color.white.opacity(holding ? 0.85 : 0.6))
@@ -86,7 +87,7 @@ struct TargetGauge: View {
                             .blur(radius: holding ? 1.5 : 0.8)
                     }
                     .frame(height: max(hgt, 0))
-                    .shadow(color: Theme.gold.opacity(0.55), radius: holding ? 16 : 9)
+                    .shadow(color: metal.glow.opacity(0.55), radius: holding ? 16 : 9)
                 }
                 .padding(6)
             }
@@ -108,7 +109,7 @@ struct TargetGauge: View {
                     Capsule()
                         .stroke(LinearGradient(colors: [.white, Theme.silver, Theme.chromeDark], startPoint: .top, endPoint: .bottom), lineWidth: 3)
                         .frame(width: w + 14, height: 16)
-                    Capsule().stroke(Theme.goldLight.opacity(holding ? 0.9 : 0), lineWidth: 1)
+                    Capsule().stroke(metal.glowLight.opacity(holding ? 0.9 : 0), lineWidth: 1)
                         .frame(width: w + 20, height: 22)
                         .blur(radius: 2)
                 }
@@ -160,19 +161,19 @@ struct TargetGauge: View {
             }
             if abs(aim - fill) > 0.005 {
                 Text("vers \(format(value(aim)))")
-                    .font(.system(size: 12, weight: .regular)).foregroundStyle(Theme.gold)
+                    .font(.system(size: 12, weight: .regular)).foregroundStyle(metal.glow)
                     .transition(.opacity)
             }
             Rectangle().fill(LinearGradient(colors: [Theme.silver.opacity(0.35), .clear], startPoint: .leading, endPoint: .trailing))
                 .frame(height: 0.5)
             Text(cond.headline)
                 .font(.system(size: 17, weight: .light))
-                .foregroundStyle(cond.reached ? Theme.goldLight : Theme.platinum)
+                .foregroundStyle(cond.reached ? metal.glowLight : Theme.platinum)
                 .fixedSize(horizontal: false, vertical: true)
                 .contentTransition(.opacity)
             ForEach(Array(cond.lines.enumerated()), id: \.offset) { _, l in
                 HStack(alignment: .top, spacing: 8) {
-                    Circle().fill(Theme.gold.opacity(0.8)).frame(width: 3, height: 3).padding(.top, 7)
+                    Circle().fill(metal.glow.opacity(0.8)).frame(width: 3, height: 3).padding(.top, 7)
                     Text(l).font(.system(size: 13, weight: .light)).foregroundStyle(Theme.chrome.opacity(0.9))
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -225,6 +226,7 @@ struct TargetGauge: View {
 /// Press and hold: a champagne ring closes around a machined button, the vibration grows,
 /// and the action happens only when the ring is complete. Letting go early cancels.
 struct HoldToConfirm: View {
+    @Environment(\.luxMetal) private var metal
     let label: String
     var icon: String = "checkmark"
     var duration: Double = 1.1
@@ -240,8 +242,8 @@ struct HoldToConfirm: View {
                 RecessedWell(shape: Circle()).frame(width: 92, height: 92)
                 Circle()
                     .trim(from: 0, to: progress)
-                    .stroke(Theme.goldGradient, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                    .shadow(color: Theme.gold.opacity(0.8), radius: 4)
+                    .stroke(metal.glowGradient, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .shadow(color: metal.glow.opacity(0.8), radius: 4)
                     .rotationEffect(.degrees(-90))
                     .frame(width: 84, height: 84)
                 MachinedDisc(lightAngle: progress * 90)
@@ -251,7 +253,7 @@ struct HoldToConfirm: View {
                     .scaleEffect(progress > 0 ? 0.95 : 1)
                 Image(systemName: done ? "checkmark" : icon)
                     .font(.system(size: 20, weight: .regular))
-                    .foregroundStyle(Theme.ink)
+                    .foregroundStyle(metal.ink)
                     .contentTransition(.symbolEffect(.replace))
             }
             .contentShape(Circle())

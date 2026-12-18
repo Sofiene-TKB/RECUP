@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Rotary knob with mechanical detents (haptic click at every step) and inertia after a flick.
 struct RotaryKnob: View {
+    @Environment(\.luxMetal) private var metal
     @Binding var value: Double
     let range: ClosedRange<Double>
     var step: Double = 1
@@ -33,9 +34,9 @@ struct RotaryKnob: View {
                 ForEach(0..<41, id: \.self) { i in
                     let on = Double(i) / 40 <= fraction + 0.0001
                     Rectangle()
-                        .fill(on ? Theme.goldLight : Theme.silver.opacity(0.22))
+                        .fill(on ? metal.glowLight : Theme.silver.opacity(0.22))
                         .frame(width: i % 10 == 0 ? 1.6 : 0.8, height: i % 10 == 0 ? 7 : 4)
-                        .shadow(color: on ? Theme.gold.opacity(0.8) : .clear, radius: 2)
+                        .shadow(color: on ? metal.glow.opacity(0.8) : .clear, radius: 2)
                         .offset(y: -size / 2 - 22)
                         .rotationEffect(.degrees(-135 + Double(i) * 270 / 40))
                 }
@@ -59,9 +60,9 @@ struct RotaryKnob: View {
                     .overlay(Circle().stroke(LinearGradient(colors: [.white, Theme.chromeDark], startPoint: .top, endPoint: .bottom), lineWidth: 0.8))
                     .overlay(
                         // engraved index with a small champagne light
-                        Capsule().fill(Theme.goldLight)
+                        Capsule().fill(metal.glowLight)
                             .frame(width: 2.2, height: size * 0.1)
-                            .shadow(color: Theme.gold, radius: 3)
+                            .shadow(color: metal.glow, radius: 3)
                             .offset(y: -size * 0.33)
                             .rotationEffect(.degrees(angle))
                     )
@@ -69,12 +70,12 @@ struct RotaryKnob: View {
                 VStack(spacing: 1) {
                     Text(String(format: "%.\(digits)f", value))
                         .font(Theme.numerals(size * 0.19, .light))
-                        .foregroundStyle(Theme.ink)
+                        .foregroundStyle(metal.ink)
                         .shadow(color: .white.opacity(0.7), radius: 0, x: 0, y: 0.8)
                         .contentTransition(.numericText())
                     if !unit.isEmpty {
                         Text(unit).font(.system(size: size * 0.075, weight: .medium)).tracking(1)
-                            .foregroundStyle(Theme.ink.opacity(0.7))
+                            .foregroundStyle(metal.ink.opacity(0.7))
                     }
                 }
             }
@@ -145,6 +146,7 @@ struct RotaryKnob: View {
 
 /// Glass slider with a polished chrome thumb whose reflection follows its position
 struct LuxSlider: View {
+    @Environment(\.luxMetal) private var metal
     @Binding var value: Double
     let range: ClosedRange<Double>
     var step: Double = 1
@@ -176,9 +178,9 @@ struct LuxSlider: View {
                         .frame(height: 8)
                         .offset(y: 16)
                     // champagne light in the groove
-                    Capsule().fill(Theme.goldGradient)
+                    Capsule().fill(metal.glowGradient)
                         .frame(width: max(0, x - 6), height: 2)
-                        .shadow(color: Theme.gold.opacity(dragging ? 0.9 : 0.5), radius: dragging ? 5 : 2)
+                        .shadow(color: metal.glow.opacity(dragging ? 0.9 : 0.5), radius: dragging ? 5 : 2)
                         .offset(x: 3, y: 19)
                     // engraved scale
                     Canvas { ctx, size in
@@ -200,7 +202,7 @@ struct LuxSlider: View {
                         MachinedDisc(lightAngle: Double(fraction) * 120 - 60)
                             .frame(width: 14, height: 14)
                             .clipShape(Capsule())
-                        Capsule().fill(Theme.ink.opacity(0.7)).frame(width: 1.2, height: 18)
+                        Capsule().fill(metal.ink.opacity(0.7)).frame(width: 1.2, height: 18)
                     }
                     .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(Color.white.opacity(0.7), lineWidth: 0.6))
                     .frame(width: 22, height: dragging ? 36 : 34)
@@ -229,6 +231,7 @@ struct LuxSlider: View {
 
 /// Watch-style dial with an animated gold needle
 struct DialGauge: View {
+    @Environment(\.luxMetal) private var metal
     let value: Double
     let range: ClosedRange<Double>
     var label: String = ""
@@ -256,14 +259,14 @@ struct DialGauge: View {
             // progress arc with a soft champagne glow
             Circle()
                 .trim(from: 0, to: fraction * 0.75)
-                .stroke(Theme.goldGradient, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
-                .shadow(color: Theme.gold.opacity(0.7), radius: 3)
+                .stroke(metal.glowGradient, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
+                .shadow(color: metal.glow.opacity(0.7), radius: 3)
                 .rotationEffect(.degrees(135))
                 .padding(size * 0.14)
                 .animation(.spring(response: 0.6, dampingFraction: 0.7), value: fraction)
             // dauphine hand
             DauphineHand()
-                .fill(LinearGradient(colors: [Theme.goldLight, Theme.gold, Theme.goldDeep], startPoint: .leading, endPoint: .trailing))
+                .fill(LinearGradient(colors: [metal.glowLight, metal.glow, metal.glowDeep], startPoint: .leading, endPoint: .trailing))
                 .frame(width: size * 0.045, height: size * 0.38)
                 .offset(y: -size * 0.19)
                 .rotationEffect(.degrees(-135 + fraction * 270))

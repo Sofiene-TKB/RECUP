@@ -578,7 +578,7 @@ enum Analysis {
                                 episodes: store.episodeCount(dayKey: key), wearMin: wear)
                 // Breathing at rest during the day (outside the night's sleep)
                 let sleepEnd = nights.last(where: { $0.key == key })?.end ?? 0
-                let rest = dayMinutes.filter { $0.t > sleepEnd && $0.t < s + 22 * 3600 }.compactMap { $0.br }.sorted()
+                let rest = dayMinutes.filter { $0.t > sleepEnd && $0.t < s + 22 * 3600 && ($0.act ?? 99) < breathAct }.compactMap { $0.br }.sorted()
                 if rest.count >= 10 { d.respRest = rest[rest.count / 2] }
                 let act = dayActivity(dayMinutes, dayStart: s, rhr: rhr, prefs: prefs)
                 d.kcal = act.kcal

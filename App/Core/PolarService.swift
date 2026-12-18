@@ -250,6 +250,7 @@ final class PolarService: ObservableObject {
                         let x = Double(s.x), y = Double(s.y), z = Double(s.z)
                         self.aggregator.addAcc(t: now, x: x, y: y, z: z)
                         self.accListener?(Double(s.timeStamp) / 1_000_000_000, x, y, z)
+                        LiveBody.shared.acc(t: Double(s.timeStamp) / 1_000_000_000, x: x, y: y, z: z)
                     }
                 }
                 self.accActive = false
@@ -264,6 +265,7 @@ final class PolarService: ObservableObject {
         let now = Date().timeIntervalSince1970
         let hasContact = !contactSupported || contact
         contactOK = hasContact
+        if hasContact { LiveBody.shared.beat(hr: hr, rrs: rrs) }
         currentHR = (hasContact && hr > 0) ? hr : nil
         guardian.alive()
 

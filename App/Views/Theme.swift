@@ -76,11 +76,15 @@ struct SeededRandom {
 
 /// Brushed metal surface (straight brushing), for buttons and plates
 struct BrushedMetal: View {
-    var base: Color = Theme.silver
-    var dark: Color = Theme.chromeDark
+    var base: Color? = nil
+    var dark: Color? = nil
+    @Environment(\.luxMetal) private var metal
     var body: some View {
+        let b = base ?? metal.base
+        let d = dark ?? metal.dark
+        let l = metal.light
         ZStack {
-            LinearGradient(colors: [Color.white.opacity(0.98), base, dark.opacity(0.9), base, Color.white.opacity(0.8)],
+            LinearGradient(colors: [l.opacity(0.98), b, d.opacity(0.9), b, l.opacity(0.8)],
                            startPoint: .top, endPoint: .bottom)
             Canvas { ctx, size in
                 var rng = SeededRandom(seed: 3)
@@ -100,12 +104,16 @@ struct BrushedMetal: View {
 
 /// Machined disc: concentric brushing with a conic light, like a B&O knob or a watch crown
 struct MachinedDisc: View {
-    var base: Color = Theme.silver
-    var dark: Color = Theme.chromeDark
+    var base: Color? = nil
+    var dark: Color? = nil
     var lightAngle: Double = 0
+    @Environment(\.luxMetal) private var metal
     var body: some View {
+        let b = base ?? metal.base
+        let d = dark ?? metal.dark
+        let l = metal.light
         ZStack {
-            Circle().fill(AngularGradient(colors: [Color.white, base, dark, base, Color.white.opacity(0.95), base, dark, base, Color.white],
+            Circle().fill(AngularGradient(colors: [l, b, d, b, l.opacity(0.95), b, d, b, l],
                                           center: .center, angle: .degrees(lightAngle)))
             Canvas { ctx, size in
                 let c = CGPoint(x: size.width / 2, y: size.height / 2)
@@ -215,22 +223,23 @@ struct PressableStyle: ButtonStyle {
 /// Main button: machined silver plate, engraved text, a thin champagne ring. Sinks into its bay when pressed.
 struct GoldButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.luxMetal) private var metal
     func makeBody(configuration: Configuration) -> some View {
         let p = configuration.isPressed
         configuration.label
             .font(.system(size: 15, weight: .semibold))
             .tracking(1.2)
             .textCase(.uppercase)
-            .foregroundStyle(Theme.ink)
-            .shadow(color: .white.opacity(0.6), radius: 0, x: 0, y: 0.7)
+            .foregroundStyle(metal.ink)
+            .shadow(color: .black.opacity(0.35), radius: 0, x: 0, y: -0.6)
             .padding(.horizontal, 22).padding(.vertical, 15)
             .frame(maxWidth: .infinity)
             .background(
                 ZStack {
                     BrushedMetal().clipShape(Capsule())
                     Capsule().fill(Color.black.opacity(p ? 0.12 : 0))
-                    Capsule().stroke(LinearGradient(colors: [.white, Theme.chromeDark], startPoint: .top, endPoint: .bottom), lineWidth: 0.8)
-                    Capsule().stroke(Theme.gold.opacity(0.55), lineWidth: 0.7).padding(3)
+                    Capsule().stroke(metal.rim, lineWidth: 0.8)
+                    Capsule().stroke(metal.glow.opacity(0.6), lineWidth: 0.7).padding(3)
                 }
             )
             .padding(3)
@@ -247,19 +256,20 @@ struct GoldButtonStyle: ButtonStyle {
 /// Secondary button: smoked bay with a machined silver edge
 struct ChromeButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.luxMetal) private var metal
     func makeBody(configuration: Configuration) -> some View {
         let p = configuration.isPressed
         configuration.label
             .font(.system(size: 14, weight: .medium))
             .tracking(0.6)
-            .foregroundStyle(p ? Theme.goldLight : Theme.platinum)
+            .foregroundStyle(p ? metal.glowLight : Theme.platinum)
             .padding(.horizontal, 16).padding(.vertical, 11)
             .background(
                 ZStack {
                     RecessedWell(shape: Capsule())
-                    Capsule().stroke(LinearGradient(colors: [Theme.silver.opacity(0.8), Theme.chromeDark.opacity(0.6), Theme.silver.opacity(0.4)],
+                    Capsule().stroke(LinearGradient(colors: [metal.light.opacity(0.8), metal.dark.opacity(0.6), metal.base.opacity(0.6)],
                                                     startPoint: .top, endPoint: .bottom), lineWidth: 1)
-                    if p { Capsule().stroke(Theme.gold.opacity(0.7), lineWidth: 0.8).blur(radius: 1.5) }
+                    if p { Capsule().stroke(metal.glow.opacity(0.8), lineWidth: 0.8).blur(radius: 1.5) }
                 }
             )
             .scaleEffect(p ? 0.97 : 1)

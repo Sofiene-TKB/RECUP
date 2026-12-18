@@ -41,12 +41,13 @@ final class TiltMotion: ObservableObject {
 /// (the far ones barely, the near ones more), a slow 10-second "breath" of light, and floating motes.
 struct DepthBackground: View {
     @ObservedObject private var tilt = TiltMotion.shared
+    @State private var visible = true
 
     var body: some View {
         GeometryReader { geo in
             let w: CGFloat = geo.size.width
             let h: CGFloat = geo.size.height
-            TimelineView(.animation(minimumInterval: 1 / 30)) { ctx in
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: !visible)) { ctx in
                 let t: Double = ctx.date.timeIntervalSinceReferenceDate
                 let tx: CGFloat = CGFloat(tilt.x)
                 let ty: CGFloat = CGFloat(tilt.y)
@@ -56,8 +57,8 @@ struct DepthBackground: View {
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
-        .onAppear { TiltMotion.shared.start() }
-        .onDisappear { TiltMotion.shared.stop() }
+        .onAppear { visible = true; TiltMotion.shared.start() }
+        .onDisappear { visible = false; TiltMotion.shared.stop() }
     }
 }
 
