@@ -35,6 +35,7 @@ enum GeminiError: LocalizedError {
         case .noKey: return "Ajoute ta clé Gemini dans Réglages › Coach IA."
         case .http(let code, let msg):
             if code == 429 { return "Limite gratuite atteinte pour le moment. Réessaie dans une minute." }
+            if code == 503 || code == 500 { return "Les serveurs de Google sont saturés en ce moment (tous les modèles essayés). Réessaie dans quelques minutes." }
             if code == 400 || code == 403 { return "Clé refusée par Google (\(code)). Vérifie-la dans Réglages › Coach IA. \(msg)" }
             return "Erreur Gemini \(code) : \(msg)"
         case .empty: return "Réponse vide de l'IA."
@@ -75,55 +76,74 @@ final class GeminiClient {
         return json
     }
 
-    /// Picks the newest "Flash" text model available for this key (model names change often).
+    /// Other models to try when the main one is saturated (503) or over quota (429)
+    var fallbacks: [String] {
+        get { UserDefaults.standard.stringArray(forKey: "geminiFallbacks") ?? [] }
+        set { UserDefaults.standard.set(newValue, forKey: "geminiFallbacks") }
+    }
+
+    /// Picks the newest "Flash" text model available for this key (model names change often),
+    /// and remembers a few others (older Flash, then Flash-Lite) as backups.
     func pickModel() async throws -> String {
         let json = try await request("models?pageSize=200", body: nil)
         let models = (json["models"] as? [[String: Any]]) ?? []
-        let banned = ["lite", "image", "tts", "audio", "live", "embedding", "native", "exp", "vision", "robotics", "computer"]
-        var candidates: [(name: String, version: Double, preview: Bool)] = []
+        let banned = ["image", "tts", "audio", "live", "embedding", "native", "exp", "vision", "robotics", "computer"]
+        var candidates: [(name: String, version: Double, preview: Bool, lite: Bool)] = []
         for m in models {
             guard let name = m["name"] as? String,
                   let methods = m["supportedGenerationMethods"] as? [String], methods.contains("generateContent") else { continue }
             let lower = name.lowercased()
             guard lower.contains("gemini"), lower.contains("flash"), !banned.contains(where: { lower.contains($0) }) else { continue }
-            // "models/gemini-3.8-flash" → 3.8
             let digits = lower.replacingOccurrences(of: "models/gemini-", with: "").split(separator: "-").first ?? ""
-            let version = Double(digits) ?? 0
-            candidates.append((name, version, lower.contains("preview")))
+            candidates.append((name, Double(digits) ?? 0, lower.contains("preview"), lower.contains("lite")))
         }
-        candidates.sort { a, b in a.version != b.version ? a.version > b.version : (!a.preview && b.preview) }
+        candidates.sort { a, b in
+            if a.lite != b.lite { return !a.lite }
+            if a.version != b.version { return a.version > b.version }
+            return !a.preview && b.preview
+        }
         guard let best = candidates.first?.name else { throw GeminiError.empty }
         model = best
+        fallbacks = Array(candidates.dropFirst().map { $0.name }.prefix(5))
         return best
     }
 
-    /// One generateContent call. Returns the candidate's content object (kept raw so it can be sent back as is).
+    /// One generateContent call. Retries when Google is overloaded, then switches to a backup model.
+    /// Returns the candidate's content object (kept raw so it can be sent back as is).
     func generate(system: String, contents: [[String: Any]], tools: [[String: Any]]? = nil, temperature: Double = 0.6) async throws -> [String: Any] {
-        var m = model
-        if m.isEmpty { m = try await pickModel() }
+        if model.isEmpty || fallbacks.isEmpty { _ = try await pickModel() }
         var body: [String: Any] = [
             "systemInstruction": ["parts": [["text": system]]],
             "contents": contents,
             "generationConfig": ["temperature": temperature],
         ]
         if let tools = tools { body["tools"] = tools }
-        do {
-            let json = try await request("\(m):generateContent", body: body)
-            guard let cands = json["candidates"] as? [[String: Any]], let content = cands.first?["content"] as? [String: Any] else {
-                throw GeminiError.empty
+
+        let list = [model] + fallbacks.filter { $0 != model }
+        var lastError: Error = GeminiError.empty
+        for (i, m) in list.prefix(4).enumerated() {
+            let attempts = i == 0 ? 3 : 2
+            var attempt = 0
+            while attempt < attempts {
+                do {
+                    let json = try await request("\(m):generateContent", body: body)
+                    guard let cands = json["candidates"] as? [[String: Any]],
+                          let content = cands.first?["content"] as? [String: Any] else { throw GeminiError.empty }
+                    return content
+                } catch GeminiError.http(let code, let msg) {
+                    lastError = GeminiError.http(code, msg)
+                    if code == 404 { break }                                  // model gone: next one
+                    guard code == 503 || code == 500 || code == 429 else { throw lastError }
+                    attempt += 1
+                    if attempt < attempts {
+                        let wait: [UInt64] = [2, 5, 8]
+                        try? await Task.sleep(nanoseconds: wait[min(attempt - 1, 2)] * 1_000_000_000)
+                    }
+                }
             }
-            return content
-        } catch GeminiError.http(let code, let msg) where code == 404 {
-            // The saved model disappeared: choose again once
-            model = ""
-            _ = msg
-            let again = try await pickModel()
-            let json = try await request("\(again):generateContent", body: body)
-            guard let cands = json["candidates"] as? [[String: Any]], let content = cands.first?["content"] as? [String: Any] else {
-                throw GeminiError.empty
-            }
-            return content
         }
+        if let ge = lastError as? GeminiError, case .http(404, _) = ge { model = "" }
+        throw lastError
     }
 
     static func text(of content: [String: Any]) -> String {
