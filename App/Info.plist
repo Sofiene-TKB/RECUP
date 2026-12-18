@@ -17,9 +17,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>5.0</string>
+	<string>6.0</string>
 	<key>CFBundleVersion</key>
-	<string>5</string>
+	<string>6</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>ITSAppUsesNonExemptEncryption</key>
@@ -30,11 +30,16 @@
 	<string>Récup se connecte à ta ceinture Polar H10.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Récup filme tes sauts et sprints au ralenti pour mesurer tes temps de vol, de contact et de passage.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Récup utilise le GPS pendant tes séances de sport pour tracer ton parcours, ta vitesse et tes déplacements sur le terrain.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Le GPS continue pendant une séance quand l'écran est verrouillé.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>Récup lit les pas, la distance et les étages comptés par ton iPhone.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>bluetooth-central</string>
+		<string>location</string>
 	</array>
 	<key>UIFileSharingEnabled</key>
 	<true/>

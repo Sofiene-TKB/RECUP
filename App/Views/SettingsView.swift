@@ -80,7 +80,8 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Stepper("Âge : \(age) ans", value: $age, in: 12...90)
+                    RotaryKnob(value: $age.asDouble, range: 12...90, step: 1, label: "Âge", unit: "ans", size: 96)
+                        .frame(maxWidth: .infinity)
                     Picker("Sexe", selection: $sex) {
                         Text("Homme").tag("m")
                         Text("Femme").tag("f")
@@ -91,7 +92,7 @@ struct SettingsView: View {
                     } else {
                         StatRow(label: "FC max estimée", value: "\(Int(Prefs.hrMax)) bpm")
                     }
-                    Stepper("Objectif de sommeil : \(Fmt.hours(sleepTarget))", value: $sleepTarget, in: 6...10, step: 0.5)
+                    LuxSlider(value: $sleepTarget, range: 6...10, step: 0.25, label: "Objectif de sommeil", unit: "h", digits: 2)
                 } header: {
                     Text("Profil")
                 } footer: {
@@ -99,10 +100,13 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Stepper(String(format: "Poids : %.1f kg", massKg), value: $massKg, in: 35...150, step: 0.5)
-                    Stepper("Taille : \(Int(heightCm)) cm", value: $heightCm, in: 130...220)
-                    Stepper("Longueur de jambe : \(Int(legCm)) cm", value: $legCm, in: 60...140)
-                    Stepper("Hauteur accroupi à 90° : \(Int(squatCm)) cm", value: $squatCm, in: 30...100)
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 18) {
+                        RotaryKnob(value: $massKg, range: 35...150, step: 0.5, label: "Poids", unit: "kg", digits: 1, size: 88)
+                        RotaryKnob(value: $heightCm, range: 130...220, step: 1, label: "Taille", unit: "cm", size: 88)
+                        RotaryKnob(value: $legCm, range: 60...140, step: 1, label: "Jambe", unit: "cm", size: 88)
+                        RotaryKnob(value: $squatCm, range: 30...100, step: 1, label: "Accroupi 90°", unit: "cm", size: 88)
+                    }
+                    .padding(.vertical, 8)
                     StatRow(label: "Distance de poussée", value: "\(Int(legCm - squatCm)) cm")
                 } header: {
                     Text("Corps")
@@ -128,10 +132,10 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Stepper("Pas : \(Fmt.thousands(stepGoal)) par jour", value: $stepGoal, in: 2000...30000, step: 500)
-                    Stepper("Minutes en zone active : \(azmGoal) / semaine", value: $azmGoal, in: 30...600, step: 10)
+                    LuxSlider(value: $stepGoal.asDouble, range: 2000...30000, step: 500, label: "Pas par jour", unit: "pas")
+                    LuxSlider(value: $azmGoal.asDouble, range: 30...600, step: 10, label: "Zone active / semaine", unit: "min")
                     Stepper("Jours d'exercice : \(exerciseDaysGoal) / semaine", value: $exerciseDaysGoal, in: 1...7)
-                    Stepper("Eau : \(Int(waterGoal)) ml par jour", value: $waterGoal, in: 500...5000, step: 250)
+                    LuxSlider(value: $waterGoal, range: 500...5000, step: 250, label: "Eau par jour", unit: "ml")
                     DatePicker("Heure du coucher", selection: minutesBinding($bedtime), displayedComponents: .hourAndMinute)
                     DatePicker("Heure du réveil", selection: minutesBinding($wakeTime), displayedComponents: .hourAndMinute)
                 } header: {
@@ -171,6 +175,7 @@ struct SettingsView: View {
                     Text("App")
                 }
             }
+            .luxScreen()
             .navigationTitle("Réglages")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() }.bold() } }

@@ -13,8 +13,12 @@ struct ContentView: View {
                 .tabItem { Label("Coach", systemImage: "sparkles") }
             TestsView()
                 .tabItem { Label("Tests", systemImage: "figure.jumprope") }
+            AtelierView()
+                .tabItem { Label("Atelier", systemImage: "dial.medium.fill") }
         }
         .preferredColorScheme(.dark)
+        .toggleStyle(LuxToggleStyle())
+        .tint(Theme.gold)
         .onAppear {
             if !askedNotifications {
                 SignalGuard.shared.requestPermission()

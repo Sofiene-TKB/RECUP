@@ -14,6 +14,7 @@ struct CoachView: View {
             .padding(.bottom, 8)
             if mode == 0 { ChatView() } else { RecapsView() }
         }
+        .luxScreen()
         .navigationTitle("Coach")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -129,7 +130,7 @@ struct ChatView: View {
             Label("Connecte l'IA (gratuit)", systemImage: "key.fill").font(.headline)
             Text("Le coach utilise Gemini de Google. Il faut une clé gratuite à créer en 1 minute.")
                 .font(.subheadline).foregroundStyle(.secondary)
-            Button("Ajouter ma clé") { showKey = true }.buttonStyle(.borderedProminent)
+            Button("Ajouter ma clé") { showKey = true }.buttonStyle(GoldButtonStyle())
         }
         .tintCard(.orange)
     }
@@ -197,6 +198,7 @@ struct GeminiKeyView: View {
                     }
                 }
             }
+            .luxScreen()
             .navigationTitle("Coach IA")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() }.bold() } }
@@ -274,7 +276,7 @@ struct RecapsView: View {
                         Button { recaps.generate(period) } label: {
                             Label("Générer le récap", systemImage: "sparkles").frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.borderedProminent).controlSize(.large)
+                        .buttonStyle(GoldButtonStyle()).controlSize(.large)
                     }
                 }
                 .tintCard(Theme.speed)

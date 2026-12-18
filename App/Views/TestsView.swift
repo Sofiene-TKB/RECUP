@@ -21,6 +21,7 @@ struct TestsView: View {
                 }
                 .padding()
             }
+            .luxScreen()
             .navigationTitle("Tests")
         }
     }
@@ -102,7 +103,7 @@ struct TestDetailView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(GoldButtonStyle())
                 .tint(kind.group.color)
                 .controlSize(.large)
 
@@ -148,6 +149,7 @@ struct TestDetailView: View {
             }
             .padding()
         }
+        .luxScreen()
         .navigationTitle(kind.title)
         .navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(isPresented: $running) {

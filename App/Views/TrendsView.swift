@@ -79,6 +79,7 @@ struct MetricDetailView: View {
             }
             .padding()
         }
+        .luxScreen()
         .navigationTitle(def.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -311,12 +312,15 @@ struct MetricTile: View {
         .frame(maxWidth: .infinity, minHeight: expanded ? 150 : 76, alignment: .topLeading)
         .background(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(hasData ? def.color.opacity(0.18) : Theme.card)
+                .fill(.ultraThinMaterial)
+                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.black.opacity(0.4)))
+                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(hasData ? def.color.opacity(0.10) : Color.clear))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(hasData ? def.color.opacity(0.35) : Color.clear, lineWidth: 1)
+                .stroke(Theme.hairline, lineWidth: 0.8)
         )
+        .shadow(color: .black.opacity(0.45), radius: 10, y: 6)
     }
 }
 

@@ -63,6 +63,7 @@ struct NightView: View {
             }
             .padding()
         }
+        .luxScreen()
         .navigationTitle("Nuit")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { loadSelected() }

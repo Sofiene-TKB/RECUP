@@ -66,6 +66,7 @@ struct ChargeDetailView: View {
             }
             .padding()
         }
+        .luxScreen()
         .navigationTitle("Charge")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -115,6 +116,7 @@ struct EffortDetailView: View {
             }
             .padding()
         }
+        .luxScreen()
         .navigationTitle("Effort")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -157,6 +159,7 @@ struct WorkoutsListView: View {
                 }
             }
         }
+        .luxScreen()
         .navigationTitle("Séances")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -230,6 +233,7 @@ struct WorkoutDetailView: View {
             }
             .padding()
         }
+        .luxScreen()
         .navigationTitle("Séance")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -366,6 +370,7 @@ struct JournalView: View {
             }
             .padding()
         }
+        .luxScreen()
         .navigationTitle("Journal")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -494,6 +499,7 @@ struct InsightsView: View {
             }
             .padding()
         }
+        .luxScreen()
         .navigationTitle("Analyses")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -557,6 +563,7 @@ struct CompareView: View {
             }
             .padding()
         }
+        .luxScreen()
         .navigationTitle("Comparer")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -622,6 +629,7 @@ struct CalendarHeatmapView: View {
             }
             .padding()
         }
+        .luxScreen()
         .navigationTitle("Calendrier")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -655,11 +663,13 @@ struct IntervalsView: View {
                     .monospacedDigit()
                     .contentTransition(.numericText())
                 HStack { BeatingHeart(bpm: polar.currentHR); Text(polar.currentHR.map { "\($0) bpm" } ?? "--").font(.title3.bold()) }
-                Button("Arrêter") { running = false }.buttonStyle(.bordered).controlSize(.large)
+                Button("Arrêter") { running = false }.buttonStyle(ChromeButtonStyle()).controlSize(.large)
             } else {
-                Stepper("Effort : \(work) s", value: $work, in: 5...300, step: 5)
-                Stepper("Récupération : \(rest) s", value: $rest, in: 5...600, step: 5)
-                Stepper("Séries : \(rounds)", value: $rounds, in: 1...50)
+                HStack(spacing: 4) {
+                    RotaryKnob(value: $work.asDouble, range: 5...300, step: 5, label: "Effort", unit: "s", size: 78)
+                    RotaryKnob(value: $rest.asDouble, range: 5...600, step: 5, label: "Récup", unit: "s", size: 78)
+                    RotaryKnob(value: $rounds.asDouble, range: 1...50, step: 1, label: "Séries", size: 78)
+                }
                 HStack {
                     preset("Pliométrie", 10, 50, 10)
                     preset("Sprints", 8, 112, 6)
@@ -671,12 +681,13 @@ struct IntervalsView: View {
                 } label: {
                     Label("Démarrer", systemImage: "play.fill").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent).controlSize(.large)
+                .buttonStyle(GoldButtonStyle()).controlSize(.large)
                 Text("Le téléphone vibre et sonne à chaque changement : 3 vibrations pour l'effort, 1 pour la récup, décompte 3-2-1. Idée reprise de NOOP.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
         .padding()
+        .luxScreen()
         .navigationTitle("Intervalles")
         .navigationBarTitleDisplayMode(.inline)
         .onReceive(timer) { t in
@@ -700,7 +711,7 @@ struct IntervalsView: View {
     }
 
     private func preset(_ name: String, _ w: Int, _ r: Int, _ n: Int) -> some View {
-        Button(name) { work = w; rest = r; rounds = n }.buttonStyle(.bordered).font(.caption)
+        Button(name) { work = w; rest = r; rounds = n }.buttonStyle(ChromeButtonStyle()).font(.caption)
     }
 
     private func buzz(_ n: Int) {

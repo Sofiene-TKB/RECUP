@@ -48,6 +48,7 @@ struct RecupApp: App {
     @StateObject private var timeline = TimelineStore.shared
     @StateObject private var chat = ChatEngine.shared
     @StateObject private var journal = JournalStore.shared
+    @StateObject private var sessions = SessionStore.shared
 
     var body: some Scene {
         WindowGroup {
@@ -61,7 +62,8 @@ struct RecupApp: App {
                 .environmentObject(timeline)
                 .environmentObject(chat)
                 .environmentObject(journal)
-                .tint(Theme.recovery)
+                .environmentObject(sessions)
+                .tint(Theme.gold)
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {

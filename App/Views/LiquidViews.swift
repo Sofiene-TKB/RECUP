@@ -79,7 +79,9 @@ struct LiquidOrb: View {
                     .contentTransition(.numericText())
             }
             .clipShape(Circle())
-            .overlay(Circle().stroke(LinearGradient(colors: [Color.white.opacity(0.5), Color.white.opacity(0.08)], startPoint: .top, endPoint: .bottom), lineWidth: 1.5))
+            .overlay(Circle().stroke(Theme.chromeGradient, lineWidth: size * 0.035))
+            .overlay(Circle().stroke(Theme.goldGradient.opacity(0.7), lineWidth: 0.8).padding(-size * 0.03))
+            .shadow(color: color.opacity(0.35), radius: size * 0.12)
         }
         .frame(width: size, height: size)
         .onAppear { withAnimation(.spring(duration: 1.4)) { shown = (value ?? 0) / 100 } }
@@ -117,7 +119,7 @@ struct OrbsCard: View {
         VStack(spacing: 8) {
             LiquidOrb(value: value, color: color, size: 92)
             HStack(spacing: 3) {
-                Text(title).font(.caption.bold()).tracking(1.5).foregroundStyle(.white)
+                Text(title).luxLabel()
                 Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(.white.opacity(0.7))
             }
             Text(sub).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.8))

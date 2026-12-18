@@ -92,14 +92,15 @@ struct HealthView: View {
                 }
                 .padding(.vertical)
             }
+            .background(ObsidianBackground())
             .toolbar(.hidden, for: .navigationBar)
             .overlay(alignment: .bottomTrailing) {
                 Button { showLog = true } label: {
                     Label("Saisir", systemImage: "plus")
                         .font(.headline)
                         .padding(.horizontal, 18).padding(.vertical, 14)
-                        .background(Capsule().fill(Theme.speed))
-                        .foregroundStyle(.white)
+                        .background(Capsule().fill(Theme.goldGradient))
+                        .foregroundStyle(.black)
                         .shadow(radius: 8)
                 }
                 .padding()
@@ -154,6 +155,7 @@ struct EditKeyMetrics: View {
                     }
                 }
             }
+            .luxScreen()
             .navigationTitle("Métriques clés")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() }.bold() } }
@@ -194,6 +196,7 @@ struct AreaView: View {
             }
             .padding()
         }
+        .luxScreen()
         .navigationTitle(area.title)
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -238,6 +241,7 @@ struct VitalsView: View {
             }
             .padding()
         }
+        .luxScreen()
         .navigationTitle("Signes vitaux")
         .navigationBarTitleDisplayMode(.inline)
     }

@@ -22,6 +22,7 @@ struct TestRunner: View {
             case .braking: BrakingRunView()
             }
         }
+        .luxScreen()
         .navigationTitle(kind.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -147,7 +148,7 @@ struct JumpRunView: View {
                     Button { showVideo = true } label: {
                         Label("Filmer un essai au ralenti", systemImage: "video.fill").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(GoldButtonStyle())
                     .controlSize(.large)
                     Text("Téléphone posé au sol ou sur un support, à 2–3 m, cadré sur tes pieds.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -182,7 +183,7 @@ struct JumpRunView: View {
                     } label: {
                         Label("Enregistrer le meilleur essai", systemImage: "checkmark.circle.fill").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(GoldButtonStyle())
                     .tint(.green)
                     .controlSize(.large)
                     .disabled(best == nil)
@@ -200,6 +201,7 @@ struct JumpRunView: View {
                     }
                     .padding()
                 }
+                .luxScreen()
                 .navigationTitle("Vidéo ralentie")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Annuler") { showVideo = false } } }
@@ -233,7 +235,7 @@ struct JumpRunView: View {
                 }
                 manualHeight = nil
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(ChromeButtonStyle())
         }
         .tintCard(kind.group.color)
     }
@@ -372,7 +374,7 @@ struct FVJumpRunView: View {
                                       ? (listeningRow == row.id ? "stop.circle.fill" : "dot.radiowaves.left.and.right")
                                       : "video.fill")
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(ChromeButtonStyle())
                             .tint(listeningRow == row.id ? .red : Theme.power)
                         }
                     }
@@ -405,7 +407,7 @@ struct FVJumpRunView: View {
                     Button { save(p) } label: {
                         Label("Enregistrer le profil", systemImage: "checkmark.circle.fill").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(GoldButtonStyle())
                     .tint(.green)
                     .controlSize(.large)
                 } else {
@@ -475,7 +477,7 @@ struct SprintRunView: View {
                     Button { showVideo = true } label: {
                         Label("Filmer le sprint", systemImage: "video.fill").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(GoldButtonStyle())
                     .controlSize(.large)
                 }
 
@@ -506,7 +508,7 @@ struct SprintRunView: View {
                     Button { save(p) } label: {
                         Label("Enregistrer", systemImage: "checkmark.circle.fill").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(GoldButtonStyle())
                     .tint(.green)
                     .controlSize(.large)
                 }
@@ -582,7 +584,7 @@ struct RuffierRunView: View {
             case .ready:
                 Text("Assieds-toi ou allonge-toi, au calme.").font(.title3).multilineTextAlignment(.center)
                 Button { start(.rest) } label: { Label("Commencer", systemImage: "play.fill").frame(maxWidth: .infinity) }
-                    .buttonStyle(.borderedProminent).controlSize(.large)
+                    .buttonStyle(GoldButtonStyle()).controlSize(.large)
                     .disabled(polar.currentHR == nil)
             case .rest:
                 countdown(total: 60, title: "Repos", subtitle: "Ne bouge pas")
@@ -601,10 +603,10 @@ struct RuffierRunView: View {
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     Button { save() } label: { Label("Enregistrer", systemImage: "checkmark.circle.fill").frame(maxWidth: .infinity) }
-                        .buttonStyle(.borderedProminent).tint(.green).controlSize(.large)
+                        .buttonStyle(GoldButtonStyle()).tint(.green).controlSize(.large)
                 } else {
                     Text("Pas assez de mesures de FC : vérifie la ceinture et recommence.").multilineTextAlignment(.center)
-                    Button("Recommencer") { reset() }.buttonStyle(.bordered)
+                    Button("Recommencer") { reset() }.buttonStyle(ChromeButtonStyle())
                 }
             }
             Spacer()
@@ -716,9 +718,9 @@ struct CooperRunView: View {
                         Button { started = Date(); UINotificationFeedbackGenerator().notificationOccurred(.warning) } label: {
                             Label("Départ", systemImage: "play.fill").frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.borderedProminent).controlSize(.large)
+                        .buttonStyle(GoldButtonStyle()).controlSize(.large)
                     } else {
-                        Button("Terminer maintenant") { finished = true }.buttonStyle(.bordered)
+                        Button("Terminer maintenant") { finished = true }.buttonStyle(ChromeButtonStyle())
                     }
                     Text("L'iPhone vibre à la fin. Laisse l'app ouverte pendant la course.").font(.caption).foregroundStyle(.secondary)
                 } else {
@@ -737,7 +739,7 @@ struct CooperRunView: View {
                         Toggle("Utiliser \(Int(m)) bpm comme FC max", isOn: $useAsHRMax)
                     }
                     Button { save() } label: { Label("Enregistrer", systemImage: "checkmark.circle.fill").frame(maxWidth: .infinity) }
-                        .buttonStyle(.borderedProminent).tint(.green).controlSize(.large)
+                        .buttonStyle(GoldButtonStyle()).tint(.green).controlSize(.large)
                         .disabled((distance ?? 0) <= 600)
                 }
             }
@@ -801,7 +803,7 @@ struct BrakingRunView: View {
                     Button { showVideo = true } label: {
                         Label("Filmer le freinage", systemImage: "video.fill").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent).controlSize(.large)
+                    .buttonStyle(GoldButtonStyle()).controlSize(.large)
                 }
 
                 VStack(spacing: 10) {
@@ -832,7 +834,7 @@ struct BrakingRunView: View {
                     .frame(maxWidth: .infinity)
 
                     Button { save(a) } label: { Label("Enregistrer", systemImage: "checkmark.circle.fill").frame(maxWidth: .infinity) }
-                        .buttonStyle(.borderedProminent).tint(.green).controlSize(.large)
+                        .buttonStyle(GoldButtonStyle()).tint(.green).controlSize(.large)
                 }
             }
             .padding()

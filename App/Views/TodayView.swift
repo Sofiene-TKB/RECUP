@@ -140,7 +140,7 @@ struct TodayView: View {
                 engine.refresh()
                 pedo.refresh()
             }
-            .background(SkyBackground())
+            .background(ObsidianBackground())
             .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showSettings) { SettingsView() }
             .sheet(isPresented: $showBelt) { NavigationStack { BeltSheet() } .presentationDetents([.medium, .large]) }
@@ -273,7 +273,7 @@ struct BeltPill: View {
                     Button { SignalGuard.shared.resume() } label: {
                         Label("Reprendre", systemImage: "play.fill").font(.caption.bold())
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(ChromeButtonStyle())
                 } else {
                     Menu {
                         Button("Pause 30 minutes") { SignalGuard.shared.pause(minutes: 30) }
@@ -306,6 +306,7 @@ struct BeltSheet: View {
             }
             .padding()
         }
+        .luxScreen()
         .navigationTitle("Ceinture")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -453,6 +454,7 @@ struct EditTilesView: View {
                 }
             }
             .environment(\.editMode, .constant(.active))
+            .luxScreen()
             .navigationTitle("Modifier l'accueil")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -498,6 +500,7 @@ struct DataSearchView: View {
                 }
             }
             .searchable(text: $query, prompt: "Rechercher une donnée")
+            .luxScreen()
             .navigationTitle("Données")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }

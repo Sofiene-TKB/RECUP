@@ -195,6 +195,23 @@ enum CoachContext {
             out.append("Légende : h=hauteur cm, flight=temps de vol ms, contact=ms, rsi=indice de force réactive, F0=N/kg, V0=m/s, Pmax=W/kg, Sfv=pente F-V, SfvOpt=pente optimale, ratio=profil/optimal %, FVimb=déficit %, t10/t30=s, vmax=m/s, vo2=ml/kg/min, decel=m/s², conv=% de vitesse d'élan convertie.")
         }
 
+        // Sport sessions
+        let sportList = SessionStore.shared.sessions
+        if !sportList.isEmpty {
+            out.append("\nSÉANCES SPORT (toutes)")
+            for x in sportList.reversed() {
+                var parts = ["\(Int(x.duration / 60)) min", "\(Int(x.kcal)) kcal", "charge \(Int(x.trimp))"]
+                if let a = x.avgHR { parts.append("FC moy \(Int(a))") }
+                if let m = x.maxHR { parts.append("max \(Int(m))") }
+                if x.distance > 50 { parts.append(String(format: "%.2f km, vmax %.1f km/h, %d sprints", x.distance / 1000, x.maxSpeed * 3.6, x.sprints.count)) }
+                if !x.jumps.isEmpty, let b = x.bestJump, let m = x.avgJump {
+                    parts.append("\(x.jumps.count) sauts, max \(Int(b * 100)) cm, moy \(Int(m * 100)) cm")
+                }
+                if x.accelerations > 0 { parts.append("\(x.accelerations) appuis forts") }
+                out.append("\(DayKey.key(x.start)) \(Fmt.time(x.start)) \(x.sport.title) : " + parts.joined(separator: ", "))
+            }
+        }
+
         // Other entries
         let skip: [LogType] = [.weight, .food, .water]
         let other = logs.entries.filter { !skip.contains($0.type) }
@@ -261,6 +278,13 @@ enum CoachContext {
                 let sport = JournalStore.shared.workoutTags[w.key] ?? "non précisé"
                 lines.append("Exercice \(Fmt.time(w.startDate)) (\(sport)) : \(w.minutes) min, FC moy \(f(w.avgHr)), max \(f(w.maxHr)), \(f(w.kcal)) kcal, récup. cardiaque 1 min −\(f(w.hrr1)) bpm")
             }
+        }
+        let sportDay = await MainActor.run { SessionStore.shared.sessions(onDay: date) }
+        for x in sportDay {
+            var line = "Séance \(x.sport.title) à \(Fmt.time(x.start)) : \(Int(x.duration / 60)) min"
+            if !x.jumps.isEmpty { line += ", sauts (cm) : " + x.jumps.map { String(Int($0.height * 100)) }.joined(separator: " ") }
+            if !x.sprints.isEmpty { line += ", sprints : " + x.sprints.map { String(format: "%.0f m à %.1f km/h", $0.distance, $0.maxSpeed * 3.6) }.joined(separator: " ; ") }
+            lines.append(line)
         }
         for r in testsDay { lines.append("Test \(r.kind.title) : \(r.values.map { "\($0.key)=\(f($0.value, 2))" }.joined(separator: ", "))") }
         for e in logsDay { lines.append("Saisie \(e.type.title) à \(Fmt.time(e.date)) : \(e.values.map { "\($0.key)=\(f($0.value, 1))" }.joined(separator: ", "))") }

@@ -62,6 +62,7 @@ final class PolarService: ObservableObject {
     @Published var accActive = false
     @Published var bluetoothOn = true
     @Published var lastError: String?
+    @Published var beltRecordingReady = false   // H10 memory recording available
     @Published var liveRMSSD: Double?      // last ~30 s, for the breathing session
 
     var api: PolarBleApi
@@ -85,7 +86,7 @@ final class PolarService: ObservableObject {
     private init() {
         api = PolarBleApiDefaultImpl.polarImplementation(
             DispatchQueue.main,
-            features: [.feature_hr, .feature_polar_online_streaming, .feature_battery_info, .feature_device_info],
+            features: [.feature_hr, .feature_polar_online_streaming, .feature_battery_info, .feature_device_info, .feature_polar_h10_exercise_recording],
             restoreIdentifier: "fr.recup.polar.central")
         api.polarFilter(true)
         api.observer = self
@@ -349,6 +350,9 @@ extension PolarService: PolarBleApiDeviceFeaturesObserver {
             startHr(identifier)
         case .feature_polar_online_streaming:
             if Prefs.accEnabled || highRate { startAcc(identifier) }
+        case .feature_polar_h10_exercise_recording:
+            beltRecordingReady = true
+            Task { await SessionStore.shared.fetchPendingFromBelt() }
         default:
             break
         }
@@ -371,3 +375,47 @@ extension PolarService: PolarBleApiPowerStateObserver {
     }
     func blePowerOff() { bluetoothOn = false }
 }
+
+// MARK: - H10 memory recording (works even when the phone is out of range)
+
+extension PolarService {
+    /// Starts recording heart rate every second inside the belt memory. Stops any previous recording first.
+    func startBeltRecording(exerciseId: String) async -> Bool {
+        guard let id = Prefs.deviceId, beltRecordingReady else { return false }
+        do {
+            let status = try await api.requestRecordingStatus(id)
+            if status.ongoing { try? await api.stopRecording(id) }
+            // the belt keeps a single exercise: clear old ones (already imported or abandoned)
+            for try await e in api.listExercises(id) { try? await api.removeExercise(id, entry: e) }
+            try await api.startRecording(id, exerciseId: exerciseId, interval: .interval_1s, sampleType: .hr)
+            return true
+        } catch {
+            lastError = "Enregistrement ceinture : \(error.localizedDescription)"
+            return false
+        }
+    }
+
+    /// Stops the recording if the belt is in range (otherwise it stops when fetched later)
+    func stopBeltRecording() async -> Bool {
+        guard let id = Prefs.deviceId, state == .connected else { return false }
+        do { try await api.stopRecording(id); return true } catch { return false }
+    }
+
+    /// Reads the recorded exercise: one heart rate value per `interval` seconds. Removes it from the belt afterwards.
+    func fetchBeltRecording() async -> (interval: Double, hr: [Double], start: Date?)? {
+        guard let id = Prefs.deviceId, state == .connected, beltRecordingReady else { return nil }
+        do {
+            if let st = try? await api.requestRecordingStatus(id), st.ongoing { try await api.stopRecording(id) }
+            var entries: [PolarExerciseEntry] = []
+            for try await e in api.listExercises(id) { entries.append(e) }
+            guard let last = entries.max(by: { $0.date < $1.date }) else { return nil }
+            let data = try await api.fetchExercise(id, entry: last)
+            try? await api.removeExercise(id, entry: last)
+            return (Double(max(data.interval, 1)), data.samples.map { Double($0) }, last.date)
+        } catch {
+            lastError = "Lecture ceinture : \(error.localizedDescription)"
+            return nil
+        }
+    }
+}
+

@@ -72,6 +72,11 @@ struct TrendSymbol: View {
 }
 
 enum Fmt {
+    /// 1:05:09 or 05:09
+    static func clock(_ seconds: Double) -> String {
+        let t = max(0, Int(seconds))
+        return t >= 3600 ? String(format: "%d:%02d:%02d", t / 3600, t % 3600 / 60, t % 60) : String(format: "%02d:%02d", t / 60, t % 60)
+    }
     static func num(_ v: Double) -> String {
         abs(v - v.rounded()) < 0.05 ? String(Int(v.rounded())) : String(format: "%.1f", v)
     }

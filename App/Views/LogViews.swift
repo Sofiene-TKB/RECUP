@@ -24,6 +24,7 @@ struct LogPickerView: View {
                 }
                 .padding()
             }
+            .luxScreen()
             .navigationTitle("Saisir")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
@@ -64,7 +65,7 @@ struct LogFormView: View {
                         HStack {
                             ForEach([250.0, 330, 500], id: \.self) { ml in
                                 Button("+\(Int(ml)) ml") { values["ml"] = (values["ml"] ?? 0) + ml }
-                                    .buttonStyle(.bordered)
+                                    .buttonStyle(ChromeButtonStyle())
                             }
                         }
                     }
@@ -81,6 +82,7 @@ struct LogFormView: View {
                     }
                 }
             }
+            .luxScreen()
             .navigationTitle(type.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -110,8 +112,11 @@ struct StartSheet: View {
     var body: some View {
         NavigationStack {
             List {
+                NavigationLink { SportPickerView() } label: {
+                    Label("Séance sport (basket, course, foot…)", systemImage: "figure.basketball")
+                }
                 NavigationLink { LiveWorkoutView() } label: {
-                    Label("Séance d'entraînement en direct", systemImage: "figure.run")
+                    Label("Séance cardio simple", systemImage: "figure.run")
                 }
                 NavigationLink { BreathingSessionView() } label: {
                     Label("Respiration guidée", systemImage: "lungs.fill")
@@ -128,6 +133,7 @@ struct StartSheet: View {
                     }
                 }
             }
+            .luxScreen()
             .navigationTitle("Démarrer")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
@@ -187,19 +193,20 @@ struct LiveWorkoutView: View {
                 Button { start = Date(); UINotificationFeedbackGenerator().notificationOccurred(.success) } label: {
                     Label("Démarrer", systemImage: "play.fill").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent).controlSize(.large)
+                .buttonStyle(GoldButtonStyle()).controlSize(.large)
                 .disabled(polar.currentHR == nil)
                 if polar.currentHR == nil { Text("Mets la ceinture pour commencer.").font(.caption).foregroundStyle(.secondary) }
             } else if !saved {
                 Button { finish() } label: {
                     Label("Terminer et enregistrer", systemImage: "stop.fill").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent).tint(.red).controlSize(.large)
+                .buttonStyle(GoldButtonStyle()).tint(.red).controlSize(.large)
             } else {
                 Label("Séance enregistrée", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             }
         }
         .padding()
+        .luxScreen()
         .navigationTitle("Séance")
         .navigationBarTitleDisplayMode(.inline)
         .onReceive(timer) { t in

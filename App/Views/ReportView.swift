@@ -26,15 +26,16 @@ struct ReportSheet: View {
                     ShareLink(item: url) {
                         Label("Partager le PDF", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent).controlSize(.large)
+                    .buttonStyle(GoldButtonStyle()).controlSize(.large)
                 } else {
                     Button { url = render() } label: {
                         Label("Créer le PDF", systemImage: "doc.richtext").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent).controlSize(.large)
+                    .buttonStyle(GoldButtonStyle()).controlSize(.large)
                 }
             }
             .padding()
+            .luxScreen()
             .navigationTitle("Rapport")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }

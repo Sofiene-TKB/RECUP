@@ -182,7 +182,7 @@ struct VideoMarkerView: View {
                     Label("Marquer : \(label)", systemImage: "flag.fill")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(GoldButtonStyle())
                 .controlSize(.large)
             } else {
                 Button {
@@ -190,7 +190,7 @@ struct VideoMarkerView: View {
                 } label: {
                     Label("Valider", systemImage: "checkmark.circle.fill").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(GoldButtonStyle())
                 .tint(.green)
                 .controlSize(.large)
             }
@@ -220,7 +220,7 @@ struct VideoMarkerView: View {
             player.currentItem?.step(byCount: n)
             UISelectionFeedbackGenerator().selectionChanged()
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(ChromeButtonStyle())
         .frame(maxWidth: .infinity)
     }
 

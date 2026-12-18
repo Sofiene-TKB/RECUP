@@ -71,6 +71,7 @@ struct RespirationView: View {
             }
             .padding()
         }
+        .luxScreen()
         .navigationTitle("Respiration")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: load)
@@ -164,13 +165,13 @@ struct BreathingSessionView: View {
             if running {
                 Text(String(format: "%d:%02d restantes", Int(max(0, duration * 60 - elapsed)) / 60, Int(max(0, duration * 60 - elapsed)) % 60))
                     .monospacedDigit().foregroundStyle(.secondary)
-                Button("Arrêter") { stop() }.buttonStyle(.bordered)
+                Button("Arrêter") { stop() }.buttonStyle(ChromeButtonStyle())
             } else if finished {
                 resultView
-                Button("Recommencer") { finished = false }.buttonStyle(.bordered)
+                Button("Recommencer") { finished = false }.buttonStyle(ChromeButtonStyle())
             } else {
-                Stepper(String(format: "Rythme : %.1f respirations/min", rate), value: $rate, in: 4...10, step: 0.5)
-                Stepper("Durée : \(Int(duration)) min", value: $duration, in: 1...20)
+                LuxSlider(value: $rate, range: 4...10, step: 0.5, label: "Rythme", unit: "resp/min", digits: 1)
+                LuxSlider(value: $duration, range: 1...20, step: 1, label: "Durée", unit: "min")
                 Button {
                     start = Date(); now = start
                     firstRMSSD = polar.liveRMSSD
@@ -179,7 +180,7 @@ struct BreathingSessionView: View {
                 } label: {
                     Label("Commencer", systemImage: "play.fill").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(GoldButtonStyle())
                 .controlSize(.large)
                 .disabled(polar.currentHR == nil)
                 if polar.currentHR == nil {
@@ -190,6 +191,7 @@ struct BreathingSessionView: View {
             }
         }
         .padding()
+        .luxScreen()
         .navigationTitle("Respiration guidée")
         .navigationBarTitleDisplayMode(.inline)
         .onReceive(timer) { t in
