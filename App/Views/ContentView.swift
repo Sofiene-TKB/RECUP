@@ -6,15 +6,13 @@ struct ContentView: View {
     var body: some View {
         TabView {
             TodayView()
-                .tabItem { Label("Aujourd'hui", systemImage: "heart.circle.fill") }
-            TrendsView()
-                .tabItem { Label("Tendances", systemImage: "chart.xyaxis.line") }
-            TestsView()
-                .tabItem { Label("Tests", systemImage: "figure.jumprope") }
+                .tabItem { Label("Aujourd'hui", systemImage: "sun.max.fill") }
+            HealthView()
+                .tabItem { Label("Santé", systemImage: "heart.text.square.fill") }
             NavigationStack { CoachView() }
                 .tabItem { Label("Coach", systemImage: "sparkles") }
-            SettingsView()
-                .tabItem { Label("Réglages", systemImage: "gearshape.fill") }
+            TestsView()
+                .tabItem { Label("Tests", systemImage: "figure.jumprope") }
         }
         .preferredColorScheme(.dark)
         .onAppear {
@@ -22,6 +20,7 @@ struct ContentView: View {
                 SignalGuard.shared.requestPermission()
                 askedNotifications = true
             }
+            PedometerStore.shared.refresh()
         }
     }
 }

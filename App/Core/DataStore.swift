@@ -99,6 +99,29 @@ final class DataStore {
         return result
     }
 
+    /// Every heartbeat between two dates (time s, RR ms, valid)
+    func beats(from: Date, to: Date) -> [(t: Double, rr: Double, valid: Bool)] {
+        var result: [(t: Double, rr: Double, valid: Bool)] = []
+        let cal = Calendar.current
+        var day = cal.startOfDay(for: from)
+        let lo = from.timeIntervalSince1970
+        let hi = to.timeIntervalSince1970
+        while day <= to {
+            let url = dayDir(DayKey.key(day)).appendingPathComponent("battements.csv")
+            if let text = try? String(contentsOf: url, encoding: .utf8) {
+                for line in text.split(separator: "\n").dropFirst() {
+                    let p = line.split(separator: ",")
+                    guard p.count >= 3, let t = Double(p[0]), t >= lo, t < hi, let rr = Double(p[1]) else { continue }
+                    result.append((t, rr, p[2] == "1"))
+                }
+            }
+            guard let next = cal.date(byAdding: .day, value: 1, to: day) else { break }
+            day = next
+        }
+        result.sort { $0.t < $1.t }
+        return result
+    }
+
     func episodeCount(dayKey: String) -> Int {
         let url = dayDir(dayKey).appendingPathComponent("reponses.csv")
         guard let text = try? String(contentsOf: url, encoding: .utf8) else { return 0 }

@@ -113,13 +113,24 @@ final class RecapEngine: ObservableObject {
         generating.insert(p)
         let key = p.key()
         let useAI = aiAvailable
+        let useGemini = GeminiClient.shared.hasKey
         Task { @MainActor in
             var text = RecapFacts.fallbackText(p, facts: facts)
             var byAI = false
-            if useAI && facts.count > 1 {
+            let prompt = "Fais mon récap \(p.label).\nDonnées :\n- " + facts.joined(separator: "\n- ")
+            if useGemini && facts.count > 1 {
+                do {
+                    let msg: [String: Any] = ["role": "user", "parts": [["text": prompt]]]
+                    let content = try await GeminiClient.shared.generate(system: RecapFacts.instructions, contents: [msg])
+                    let t = GeminiClient.text(of: content).trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !t.isEmpty { text = t; byAI = true }
+                } catch {
+                    byAI = false
+                }
+            }
+            if !byAI && useAI && facts.count > 1 {
                 do {
                     let session = LanguageModelSession(instructions: RecapFacts.instructions)
-                    let prompt = "Fais mon récap \(p.label).\nDonnées :\n- " + facts.joined(separator: "\n- ")
                     let response = try await session.respond(to: prompt)
                     let t = response.content.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !t.isEmpty { text = t; byAI = true }
@@ -172,6 +183,11 @@ enum RecapFacts {
                 facts.append(String(format: "Nuit dernière : %.1f h de sommeil, %d min d'éveil", n.sleepHours, n.awakeMin))
                 if let h = n.rmssd { facts.append(String(format: "VFC nocturne : %.0f ms", h) + (engine.hrvNormalMean.map { String(format: " (normale %.0f ms)", $0) } ?? "")) }
                 if let r = n.rhr { facts.append(String(format: "FC au repos : %.0f bpm", r)) }
+                if let sc = n.sleepScore { facts.append("Score de sommeil : \(sc)/100 (\(sleepScoreLabel(sc)))") }
+                if let d = n.deepMin, let r = n.remMin {
+                    facts.append("Phases estimées : \(d) min de profond, \(r) min de paradoxal, \(n.wakeBouts ?? 0) réveils")
+                }
+                if let br = n.resp { facts.append(String(format: "Respiration pendant le sommeil : %.1f resp/min", br)) }
             } else {
                 facts.append("Pas de nuit mesurée cette nuit")
             }
@@ -194,6 +210,15 @@ enum RecapFacts {
             }
             if let r = avg(nights.compactMap { $0.rhr }) {
                 facts.append(String(format: "FC repos moyenne : %.0f bpm", r) + (avg(prevNights.compactMap { $0.rhr }).map { pct(r, $0) } ?? ""))
+            }
+            if let sc = avg(nights.compactMap { $0.sleepScore.map(Double.init) }) {
+                facts.append(String(format: "Score de sommeil moyen : %.0f/100", sc) + (avg(prevNights.compactMap { $0.sleepScore.map(Double.init) }).map { pct(sc, $0) } ?? ""))
+            }
+            if let d = avg(nights.compactMap { $0.deepMin.map(Double.init) }), let r = avg(nights.compactMap { $0.remMin.map(Double.init) }) {
+                facts.append(String(format: "Sommeil profond moyen : %.0f min, paradoxal : %.0f min", d, r))
+            }
+            if let br = avg(nights.compactMap { $0.resp }) {
+                facts.append(String(format: "Respiration nocturne moyenne : %.1f resp/min", br) + (avg(prevNights.compactMap { $0.resp }).map { pct(br, $0) } ?? ""))
             }
             let scores = engine.scores.filter { $0.date >= start && $0.date < end }
             if let a = avg(scores.map { Double($0.score) }) {
@@ -234,7 +259,7 @@ enum RecapFacts {
     static func fallbackText(_ p: RecapPeriod, facts: [String]) -> String {
         guard !facts.isEmpty else { return "Pas encore assez de données pour ce récap." }
         var text = "Récap \(p.label) :\n\n" + facts.map { "• " + $0 }.joined(separator: "\n")
-        text += "\n\n(Résumé automatique sans IA : active Apple Intelligence pour un vrai récap de coach.)"
+        text += "\n\n(Résumé automatique sans IA : ajoute ta clé Gemini dans Réglages › Coach IA pour un vrai récap de coach.)"
         return text
     }
 }

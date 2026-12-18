@@ -7,6 +7,10 @@ enum Analysis {
     static let stillAct = 20.0
     static let sleepAct = 25.0
     static let activeAct = 80.0
+    static let breathAct = 30.0
+    static let wakeAct = 45.0
+    static let nightVersion = 3
+    static let dayVersion = 5
 
     // MARK: Posture
 
@@ -33,7 +37,8 @@ enum Analysis {
     // MARK: Night
 
     /// Finds the main sleep period between 18:00 the evening before and 14:00 on `dayStart`'s day.
-    static func detectNight(key: String, dayStart: Date, minutes: [MinuteRecord], ref: Vec3?) -> NightSummary {
+    static func detectNight(key: String, dayStart: Date, minutes: [MinuteRecord], ref: Vec3?,
+                            beats: [(t: Double, rr: Double, valid: Bool)] = [], sleepTarget: Double = 8) -> NightSummary {
         let ws = dayStart.timeIntervalSince1970 - 6 * 3600
         let n = 20 * 60
         var slots = [MinuteRecord?](repeating: nil, count: n)
@@ -148,7 +153,147 @@ enum Analysis {
         if night.rhr == nil && known.count >= 20 {
             night.rhr = known.sorted()[known.count / 10]
         }
+
+        // Sleep stages
+        let st = stages(slots: Array(slots[b.s...b.e]), asleep: asleep)
+        night.hypno = st.hypno
+        night.deepMin = st.deep
+        night.remMin = st.rem
+        night.lightMin = st.light
+        night.wakeBouts = st.wakeBouts
+
+        // Breathing during sleep: chest movements first, heartbeats otherwise
+        let accResp = (b.s...b.e).compactMap { i -> Double? in
+            guard let m = slots[i], asleep(m) else { return nil }
+            return m.br
+        }.sorted()
+        if accResp.count >= 30 {
+            night.resp = accResp[accResp.count / 2]
+            night.respSource = "mouvements de la poitrine"
+        } else if !beats.isEmpty {
+            let r = rsaRespiration(beats: beats, from: night.start, to: night.end)
+            if let r = r {
+                night.resp = r
+                night.respSource = "battements du cœur"
+            }
+        }
+
+        night.sleepScore = sleepScore(night, target: sleepTarget)
+        night.v = nightVersion
         return night
+    }
+
+    // MARK: Sleep stages (estimation)
+
+    /// Classifies each minute of the night as W (awake), L (light), D (deep), R (REM) or - (no data).
+    /// Deep sleep: low, very steady heart rate and high HRV. REM: faster, irregular heart rate,
+    /// lower HRV, no movement, rare in the first hour. Thresholds adapt to each night.
+    static func stages(slots: [MinuteRecord?], asleep: (MinuteRecord) -> Bool) -> (hypno: String, deep: Int, rem: Int, light: Int, wakeBouts: Int) {
+        let n = slots.count
+        var cls = [Character](repeating: "-", count: n)
+        var hr = [Double?](repeating: nil, count: n)
+        for i in 0..<n {
+            guard let m = slots[i] else { continue }
+            if !asleep(m) { cls[i] = "W"; continue }
+            cls[i] = "L"
+            if m.validFrac >= 0.6 { hr[i] = m.hr }
+        }
+
+        // Rolling features over ±3 minutes
+        var fHR = [Double?](repeating: nil, count: n)
+        var fSD = [Double?](repeating: nil, count: n)
+        var fRM = [Double?](repeating: nil, count: n)
+        var fAct = [Double](repeating: 0, count: n)
+        for i in 0..<n where cls[i] == "L" {
+            let lo = max(0, i - 3), hi = min(n - 1, i + 3)
+            let h = (lo...hi).compactMap { hr[$0] }
+            var ssd = 0.0, nd = 0
+            var act = 0.0, na = 0
+            for j in lo...hi {
+                if let m = slots[j] {
+                    if m.validFrac >= 0.6 { ssd += m.ssd; nd += m.nd }
+                    if let a = m.act { act += a; na += 1 }
+                }
+            }
+            if h.count >= 4 {
+                let mean = h.reduce(0, +) / Double(h.count)
+                fHR[i] = mean
+                fSD[i] = (h.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(h.count)).squareRoot()
+            }
+            if nd >= 100 { fRM[i] = log((ssd / Double(nd)).squareRoot()) }
+            fAct[i] = na > 0 ? act / Double(na) : 0
+        }
+
+        func z(_ v: [Double?]) -> [Double?] {
+            let vals = v.compactMap { $0 }
+            guard vals.count >= 20 else { return v.map { _ in nil } }
+            let (m, sd) = meanSD(vals)
+            return v.map { $0.map { ($0 - m) / max(sd, 1e-6) } }
+        }
+        let zHR = z(fHR), zSD = z(fSD), zRM = z(fRM)
+
+        let onset = cls.firstIndex(of: "L") ?? 0
+        for i in 0..<n where cls[i] == "L" {
+            guard let h = zHR[i], let sd = zSD[i] else { continue }
+            let rm = zRM[i] ?? 0
+            let deepScore = -h + 0.8 * rm - 0.8 * sd - (fAct[i] > 8 ? 1 : 0)
+            let remScore = 0.8 * h + 1.0 * sd - 0.6 * rm - (fAct[i] > 15 ? 1 : 0)
+            if deepScore > 0.9 {
+                cls[i] = "D"
+            } else if remScore > 0.8 && i - onset >= 60 {
+                cls[i] = "R"
+            }
+        }
+
+        // Smooth: majority over 5 minutes for sleep stages (keeps W and - as they are)
+        var smooth = cls
+        for i in 0..<n where "LDR".contains(cls[i]) {
+            var counts: [Character: Int] = [:]
+            for j in max(0, i - 2)...min(n - 1, i + 2) where "LDR".contains(cls[j]) {
+                counts[cls[j], default: 0] += 1
+            }
+            if let best = counts.max(by: { $0.value < $1.value }), best.value >= 3 { smooth[i] = best.key }
+        }
+
+        var wakeBouts = 0
+        for i in 1..<max(n, 1) where smooth[i] == "W" && smooth[i - 1] != "W" { wakeBouts += 1 }
+        let deep = smooth.filter { $0 == "D" }.count
+        let rem = smooth.filter { $0 == "R" }.count
+        let light = smooth.filter { $0 == "L" }.count
+        return (String(smooth), deep, rem, light, wakeBouts)
+    }
+
+    /// Sleep score (0–100): duration, efficiency, deep and REM share, calm.
+    static func sleepScore(_ n: NightSummary, target: Double) -> Int {
+        let staged = Double((n.deepMin ?? 0) + (n.remMin ?? 0) + (n.lightMin ?? 0))
+        let asleep = Double(n.asleepMin)
+        let duration = min(n.sleepHours / max(target, 1), 1) * 30
+        let eff = asleep / max(asleep + Double(n.awakeMin), 1)
+        let efficiency = min(max((eff - 0.75) / 0.2, 0), 1) * 20
+        let deepPct = staged > 0 ? Double(n.deepMin ?? 0) / staged : 0
+        let remPct = staged > 0 ? Double(n.remMin ?? 0) / staged : 0
+        let deep = min(deepPct / 0.18, 1) * 15
+        let rem = min(remPct / 0.22, 1) * 15
+        let calm = n.quality * 10 + (10 - Double(min(n.wakeBouts ?? 0, 5)) * 2)
+        return Int(min(100, max(1, duration + efficiency + deep + rem + calm)).rounded())
+    }
+
+    /// Breathing from heartbeats: median of 5-minute blocks
+    static func rsaRespiration(beats: [(t: Double, rr: Double, valid: Bool)], from: Double, to: Double) -> Double? {
+        var rates: [Double] = []
+        var blockStart = from
+        while blockStart + 300 <= to {
+            let blk = beats.filter { $0.t >= blockStart && $0.t < blockStart + 300 }
+            let valid = blk.filter { $0.valid }
+            if blk.count >= 150, Double(valid.count) / Double(blk.count) >= 0.85,
+               let r = Breathing.fromBeats(valid.map { (t: $0.t, rr: $0.rr) }) {
+                rates.append(r)
+            }
+            blockStart += 300
+        }
+        guard rates.count >= 6 else { return nil }
+        let sorted = rates.sorted()
+        return sorted[sorted.count / 2]
     }
 
     // MARK: Readiness (1–100)
@@ -201,6 +346,122 @@ enum Analysis {
             if r > 0.4 || (m.act ?? 0) >= activeAct { active += 1 }
         }
         return (trimp, active)
+    }
+
+    // MARK: Energy, zones, workouts
+
+    struct DayActivity {
+        var kcal: Double
+        var azm: Int
+        var zones: [Int]
+        var workouts: [Workout]
+        var hrAvg: Double?
+        var hrMin: Double?
+        var hrMax: Double?
+        var activeHours: Int
+        var effort: Double
+    }
+
+    /// Edwards-style 5-zone TRIMP on % of heart-rate reserve, compressed to 0–100:
+    /// effort = 100 × ln(TRIMP + 1) / ln(7201)   (idea and scale from NOOP's StrainScorer)
+    static func zoneWeight(_ r: Double) -> Int {
+        if r >= 0.9 { return 5 }
+        if r >= 0.8 { return 4 }
+        if r >= 0.7 { return 3 }
+        if r >= 0.6 { return 2 }
+        if r >= 0.5 { return 1 }
+        return 0
+    }
+
+    static func effort(fromTrimp t: Double) -> Double { min(100, 100 * log(t + 1) / log(7201)) }
+
+    /// Keytel et al. (2005): energy from heart rate, kcal/min
+    static func keytel(hr: Double, mass: Double, age: Double, female: Bool) -> Double {
+        let kj = female ? (-20.4022 + 0.4472 * hr - 0.1263 * mass + 0.074 * age)
+                        : (-55.0969 + 0.6309 * hr + 0.1988 * mass + 0.2017 * age)
+        return max(0, kj / 4.184)
+    }
+
+    static func dayActivity(_ minutes: [MinuteRecord], dayStart: Double, rhr: Double, prefs: PrefsSnapshot) -> DayActivity {
+        let reserve = max(prefs.hrMax - rhr, 40)
+        let bmrMin = prefs.bmr / 1440
+        let elapsed = min(1440, max(0, Int((Date().timeIntervalSince1970 - dayStart) / 60)))
+        var kcal = 0.0
+        var azm = 0
+        var zones = [0, 0, 0]
+        var hrs: [Double] = []
+        var worn = 0
+        var activeByHour = [Int](repeating: 0, count: 24)
+        var edwards = 0.0
+        for m in minutes {
+            let hour = min(23, max(0, Int((m.t - dayStart) / 3600)))
+            if (m.act ?? 0) >= activeAct { activeByHour[hour] += 1 }
+            guard let h = m.hr, m.validFrac >= 0.5 else { continue }
+            worn += 1
+            hrs.append(h)
+            let r = (h - rhr) / reserve
+            if r >= 0.3 {
+                kcal += max(keytel(hr: h, mass: prefs.mass, age: prefs.age, female: prefs.female), bmrMin * 1.2)
+            } else {
+                kcal += bmrMin * 1.2
+            }
+            edwards += Double(zoneWeight(r))
+            if r >= 0.85 { zones[2] += 1; azm += 2 }
+            else if r >= 0.6 { zones[1] += 1; azm += 2 }
+            else if r >= 0.4 { zones[0] += 1; azm += 1 }
+        }
+        kcal += Double(max(0, elapsed - worn)) * bmrMin * 1.2
+
+        // Workouts: at least 10 minutes above 40 % of heart-rate reserve (gaps up to 3 min allowed)
+        var workouts: [Workout] = []
+        var current: [MinuteRecord] = []
+        var lastT = -1e9
+        func closeWorkout() {
+            guard current.count >= 10, let first = current.first, let last = current.last else { current = []; return }
+            let hr = current.compactMap { $0.hr }
+            let avg = hr.reduce(0, +) / Double(max(hr.count, 1))
+            var wk = 0.0, wz = 0, wt = 0.0
+            let k = prefs.female ? 1.67 : 1.92
+            for x in hr {
+                let r = (x - rhr) / reserve
+                wk += max(keytel(hr: x, mass: prefs.mass, age: prefs.age, female: prefs.female), bmrMin)
+                wz += r >= 0.6 ? 2 : (r >= 0.4 ? 1 : 0)
+                if r > 0.3 { wt += min(r, 1.05) * 0.64 * exp(k * min(r, 1.05)) }
+            }
+            var w = Workout(start: first.t, end: last.t + 60, avgHr: avg, maxHr: hr.max() ?? avg,
+                            kcal: wk, azm: wz, trimp: wt)
+            var z5 = [0, 0, 0, 0, 0]
+            for x in hr {
+                let zw = zoneWeight((x - rhr) / reserve)
+                if zw > 0 { z5[zw - 1] += 1 }
+            }
+            w.zones = z5
+            // Heart-rate recovery: last minute of effort vs 1, 2 and 5 minutes later
+            let endHR = current.suffix(2).compactMap { $0.hr }.max() ?? avg
+            func hrAt(_ k: Double) -> Double? {
+                minutes.first { abs($0.t - (last.t + k * 60)) < 31 && $0.validFrac >= 0.5 }?.hr
+            }
+            w.hrr1 = hrAt(1).map { endHR - $0 }
+            w.hrr2 = hrAt(2).map { endHR - $0 }
+            w.hrr5 = hrAt(5).map { endHR - $0 }
+            workouts.append(w)
+            current = []
+        }
+        for m in minutes {
+            guard let h = m.hr, m.validFrac >= 0.5 else { continue }
+            if (h - rhr) / reserve >= 0.4 {
+                if m.t - lastT > 4 * 60 { closeWorkout() }
+                current.append(m)
+                lastT = m.t
+            }
+        }
+        closeWorkout()
+
+        return DayActivity(kcal: kcal, azm: azm, zones: zones, workouts: workouts,
+                           hrAvg: hrs.isEmpty ? nil : hrs.reduce(0, +) / Double(hrs.count),
+                           hrMin: hrs.min(), hrMax: hrs.max(),
+                           activeHours: (9...17).filter { activeByHour[$0] >= 5 }.count,
+                           effort: effort(fromTrimp: edwards))
     }
 
     // MARK: Resilience
@@ -292,26 +553,56 @@ enum Analysis {
                 || FileManager.default.fileExists(atPath: store.dayDir(DayKey.key(day.addingTimeInterval(-86400))).path)
 
             // Night ending on the morning of `day`
-            if back >= 2, let cached = nightCache[key] {
+            if back >= 2, let cached = nightCache[key], !cached.found || cached.v == nightVersion {
                 if cached.found { nights.append(cached) }
             } else if hasFolder {
-                let slice = store.minutes(from: Date(timeIntervalSince1970: s - 6 * 3600),
-                                          to: Date(timeIntervalSince1970: s + 14 * 3600))
-                let night = detectNight(key: key, dayStart: day, minutes: slice, ref: ref)
+                let from = Date(timeIntervalSince1970: s - 6 * 3600)
+                let to = Date(timeIntervalSince1970: s + 14 * 3600)
+                let slice = store.minutes(from: from, to: to)
+                let beats = store.beats(from: from, to: to)
+                let night = detectNight(key: key, dayStart: day, minutes: slice, ref: ref,
+                                        beats: beats, sleepTarget: prefs.sleepTarget)
                 nightCache[key] = night
                 if night.found { nights.append(night) }
             }
 
             // Day load
-            if back >= 2, let cached = dayCache[key] {
+            if back >= 2, let cached = dayCache[key], cached.v == dayVersion {
                 loads.append(cached)
             } else if FileManager.default.fileExists(atPath: store.dayDir(key).path) {
                 let dayMinutes = store.minutes(from: day, to: Date(timeIntervalSince1970: s + 86400))
                 let rhr = nights.last?.rhr ?? rhrGuess
                 let l = dayLoad(dayMinutes, rhr: rhr, hrMax: prefs.hrMax, female: prefs.female)
                 let wear = dayMinutes.filter { $0.validFrac >= 0.5 }.count
-                let d = DayLoad(key: key, trimp: l.trimp, activeMin: l.active,
+                var d = DayLoad(key: key, trimp: l.trimp, activeMin: l.active,
                                 episodes: store.episodeCount(dayKey: key), wearMin: wear)
+                // Breathing at rest during the day (outside the night's sleep)
+                let sleepEnd = nights.last(where: { $0.key == key })?.end ?? 0
+                let rest = dayMinutes.filter { $0.t > sleepEnd && $0.t < s + 22 * 3600 }.compactMap { $0.br }.sorted()
+                if rest.count >= 10 { d.respRest = rest[rest.count / 2] }
+                let act = dayActivity(dayMinutes, dayStart: s, rhr: rhr, prefs: prefs)
+                d.kcal = act.kcal
+                d.azm = act.azm
+                d.zoneMin = act.zones
+                d.workouts = act.workouts
+                d.hrAvg = act.hrAvg
+                d.hrMin = act.hrMin
+                d.hrMax = act.hrMax
+                d.accActiveHours = act.activeHours
+                d.effort = act.effort
+                // Baevsky stress index per hour, from still minutes only
+                let beatsDay = store.beats(from: day, to: Date(timeIntervalSince1970: s + 86400))
+                let still = Set(dayMinutes.filter { ($0.act ?? 99) < stillAct }.map { Int($0.t / 60) })
+                var hourly = [Double](repeating: -1, count: 24)
+                for h in 0..<24 {
+                    let hs = s + Double(h) * 3600
+                    let rr = beatsDay.filter { $0.valid && $0.t >= hs && $0.t < hs + 3600 && still.contains(Int($0.t / 60)) }.map { $0.rr }
+                    if let si = Stress.baevsky(rr) { hourly[h] = si }
+                }
+                d.stressHourly = hourly
+                let wake = hourly[8...21].filter { $0 >= 0 }.sorted()
+                if wake.count >= 2 { d.stressDay = wake[wake.count / 2] }
+                d.v = dayVersion
                 dayCache[key] = d
                 loads.append(d)
             }
@@ -362,6 +653,7 @@ final class AnalysisEngine: ObservableObject {
     @Published var hrvNormalHigh: Double?
     @Published var busy = false
     @Published var lastRun: Date?
+    @Published var chargeMap: [String: ChargeResult] = [:]
 
     func refresh() {
         guard !busy else { return }
@@ -386,6 +678,7 @@ final class AnalysisEngine: ObservableObject {
             hrvNormalMean = r.hrvNormal?.mean
             hrvNormalLow = r.hrvNormal?.low
             hrvNormalHigh = r.hrvNormal?.high
+            chargeMap = Intelligence.charges(nights: r.nights, loads: r.loads)
         }
         if let ref = r.ref { Prefs.uprightRef = ref }
         if let rhr = r.nights.last?.rhr { Prefs.lastRHR = rhr }

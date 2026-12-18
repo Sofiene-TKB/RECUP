@@ -22,6 +22,14 @@ struct SettingsView: View {
 
     @State private var pickFolder = false
     @State private var backupMessage: String?
+    @State private var showKey = false
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("stepGoal") private var stepGoal = 10000
+    @AppStorage("azmGoal") private var azmGoal = 150
+    @AppStorage("exerciseDaysGoal") private var exerciseDaysGoal = 5
+    @AppStorage("waterGoal") private var waterGoal: Double = 2000
+    @AppStorage("bedtime") private var bedtime: Double = 22 * 60 + 30
+    @AppStorage("wakeTime") private var wakeTime: Double = 7 * 60
 
     var body: some View {
         NavigationStack {
@@ -46,7 +54,7 @@ struct SettingsView: View {
                         }
                     }
                     Toggle("Accéléromètre (sommeil, posture, activité)", isOn: $accEnabled)
-                        .onChange(of: accEnabled) { on in polar.setAcc(on) }
+                        .onChange(of: accEnabled) { _, on in polar.setAcc(on) }
                     if !polar.deviceName.isEmpty {
                         Button("Oublier cette ceinture", role: .destructive) { polar.forget() }
                     }
@@ -61,7 +69,7 @@ struct SettingsView: View {
 
                 Section {
                     Toggle("Alertes de coupure de signal", isOn: $monitoring)
-                        .onChange(of: monitoring) { on in if !on { SignalGuard.shared.stopAll() } }
+                        .onChange(of: monitoring) { _, on in if !on { SignalGuard.shared.stopAll() } }
                     Stepper("Alerte après \(Int(lostDelay)) s sans signal", value: $lostDelay, in: 30...300, step: 30)
                     Toggle("Alertes « réponse du corps »", isOn: $stressAlerts)
                     Button("Tester une notification") { SignalGuard.shared.test() }
@@ -103,6 +111,36 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Button {
+                        showKey = true
+                    } label: {
+                        HStack {
+                            Label("Clé Gemini", systemImage: "key.fill")
+                            Spacer()
+                            Text(GeminiClient.shared.hasKey ? "Connectée" : "À ajouter")
+                                .foregroundStyle(GeminiClient.shared.hasKey ? Theme.recovery : .orange)
+                        }
+                    }
+                } header: {
+                    Text("Coach IA")
+                } footer: {
+                    Text("Le coach (discussion et récaps) utilise Gemini avec ta clé gratuite. Sans clé, les récaps restent en mode simple.")
+                }
+
+                Section {
+                    Stepper("Pas : \(Fmt.thousands(stepGoal)) par jour", value: $stepGoal, in: 2000...30000, step: 500)
+                    Stepper("Minutes en zone active : \(azmGoal) / semaine", value: $azmGoal, in: 30...600, step: 10)
+                    Stepper("Jours d'exercice : \(exerciseDaysGoal) / semaine", value: $exerciseDaysGoal, in: 1...7)
+                    Stepper("Eau : \(Int(waterGoal)) ml par jour", value: $waterGoal, in: 500...5000, step: 250)
+                    DatePicker("Heure du coucher", selection: minutesBinding($bedtime), displayedComponents: .hourAndMinute)
+                    DatePicker("Heure du réveil", selection: minutesBinding($wakeTime), displayedComponents: .hourAndMinute)
+                } header: {
+                    Text("Objectifs")
+                } footer: {
+                    Text("Ton objectif de durée de sommeil se règle dans Profil.")
+                }
+
+                Section {
                     StatRow(label: "Dossier", value: Backup.folderName ?? "Aucun")
                     if lastBackup > 0 {
                         StatRow(label: "Dernière sauvegarde",
@@ -134,6 +172,9 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Réglages")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() }.bold() } }
+            .sheet(isPresented: $showKey) { GeminiKeyView() }
             .fileImporter(isPresented: $pickFolder, allowedContentTypes: [.folder]) { result in
                 if case .success(let url) = result {
                     if Backup.setFolder(url) {
@@ -145,5 +186,14 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+
+    private func minutesBinding(_ b: Binding<Double>) -> Binding<Date> {
+        Binding(get: {
+            Calendar.current.startOfDay(for: Date()).addingTimeInterval(b.wrappedValue * 60)
+        }, set: { d in
+            let c = Calendar.current.dateComponents([.hour, .minute], from: d)
+            b.wrappedValue = Double((c.hour ?? 0) * 60 + (c.minute ?? 0))
+        })
     }
 }

@@ -13,13 +13,14 @@ struct MinuteRecord: Identifiable {
     var gx: Double?            // mean gravity direction (normalized)
     var gy: Double?
     var gz: Double?
+    var br: Double?            // breaths per minute (accelerometer), when still
 
     var id: Double { t }
     var date: Date { Date(timeIntervalSince1970: t) }
     var rmssd: Double? { nd >= 10 ? (ssd / Double(nd)).squareRoot() : nil }
     var validFrac: Double { beats > 0 ? Double(validBeats) / Double(beats) : 0 }
 
-    static let csvHeader = "t,hr,ssd,nd,beats,valid,act,gx,gy,gz"
+    static let csvHeader = "t,hr,ssd,nd,beats,valid,act,gx,gy,gz,resp"
 
     func csvLine() -> String {
         func f(_ v: Double?, _ digits: Int) -> String {
@@ -27,7 +28,7 @@ struct MinuteRecord: Identifiable {
             return String(format: "%.\(digits)f", v)
         }
         return [String(Int(t)), f(hr, 2), f(ssd, 1), String(nd), String(beats), String(validBeats),
-                f(act, 2), f(gx, 4), f(gy, 4), f(gz, 4)].joined(separator: ",")
+                f(act, 2), f(gx, 4), f(gy, 4), f(gz, 4), f(br, 1)].joined(separator: ",")
     }
 
     static func parse(_ line: Substring) -> MinuteRecord? {
@@ -43,6 +44,7 @@ struct MinuteRecord: Identifiable {
         m.gx = Double(p[7])
         m.gy = Double(p[8])
         m.gz = Double(p[9])
+        if p.count >= 11 { m.br = Double(p[10]) }
         return m
     }
 }
@@ -61,6 +63,16 @@ struct NightSummary: Codable, Identifiable {
     var rhr: Double? = nil
     var avgHr: Double? = nil
     var quality: Double = 0
+    // v3: stages, sleep score, breathing
+    var v: Int? = nil
+    var deepMin: Int? = nil
+    var remMin: Int? = nil
+    var lightMin: Int? = nil
+    var hypno: String? = nil        // one letter per minute: W éveil, L léger, D profond, R paradoxal, - inconnu
+    var sleepScore: Int? = nil
+    var resp: Double? = nil         // breaths/min during sleep
+    var respSource: String? = nil
+    var wakeBouts: Int? = nil
 
     var id: String { key }
     var date: Date { DayKey.date(key) ?? Date() }
@@ -108,8 +120,48 @@ struct DayLoad: Codable, Identifiable {
     var activeMin: Int
     var episodes: Int
     var wearMin: Int = 0
+    var respRest: Double? = nil      // median breathing rate at rest during the day
+    var v: Int? = nil
+    // v4: energy, zones, workouts, heart rate
+    var kcal: Double? = nil
+    var azm: Int? = nil              // active zone minutes (1 per min in fat burn, 2 in cardio/peak)
+    var zoneMin: [Int]? = nil        // minutes in fat burn, cardio, peak
+    var workouts: [Workout]? = nil
+    var hrAvg: Double? = nil
+    var hrMin: Double? = nil
+    var hrMax: Double? = nil
+    var accActiveHours: Int? = nil   // hours 9–17 with movement (when the iPhone did not count steps)
+    // v5 (NOOP-inspired)
+    var effort: Double? = nil        // 0–100 logarithmic cardiovascular load (Edwards-style zones on %HRR)
+    var stressHourly: [Double]? = nil   // Baevsky stress index per hour (−1 = no data)
+    var stressDay: Double? = nil     // median daytime stress index
     var id: String { key }
     var date: Date { DayKey.date(key) ?? Date() }
+}
+
+struct Workout: Codable, Identifiable {
+    var id = UUID()
+    var start: Double
+    var end: Double
+    var avgHr: Double
+    var maxHr: Double
+    var kcal: Double
+    var azm: Int
+    var trimp: Double
+    var hrr1: Double? = nil          // heart-rate drop 1 / 2 / 5 min after the end
+    var hrr2: Double? = nil
+    var hrr5: Double? = nil
+    var zones: [Int]? = nil          // minutes in 5 zones (50/60/70/80/90 % of HR reserve)
+    var minutes: Int { Int(((end - start) / 60).rounded()) }
+    var key: String { String(Int(start / 60)) }
+    var startDate: Date { Date(timeIntervalSince1970: start) }
+}
+
+func sleepScoreLabel(_ s: Int) -> String {
+    if s >= 80 { return "Excellent" }
+    if s >= 65 { return "Réparateur" }
+    if s >= 50 { return "Moyen" }
+    return "Peu réparateur"
 }
 
 struct ScorePoint: Identifiable {
@@ -217,6 +269,52 @@ enum Prefs {
         get { d.object(forKey: "squatCm") as? Double ?? 58 }
         set { d.set(newValue, forKey: "squatCm") }
     }
+    // Goals and alerts
+    static var stepGoal: Int {
+        get { d.object(forKey: "stepGoal") as? Int ?? 10000 }
+        set { d.set(newValue, forKey: "stepGoal") }
+    }
+    static var azmGoal: Int {
+        get { d.object(forKey: "azmGoal") as? Int ?? 150 }
+        set { d.set(newValue, forKey: "azmGoal") }
+    }
+    static var exerciseDaysGoal: Int {
+        get { d.object(forKey: "exerciseDaysGoal") as? Int ?? 5 }
+        set { d.set(newValue, forKey: "exerciseDaysGoal") }
+    }
+    static var waterGoal: Double {
+        get { d.object(forKey: "waterGoal") as? Double ?? 2000 }
+        set { d.set(newValue, forKey: "waterGoal") }
+    }
+    static var bedtime: Double {       // minutes after midnight
+        get { d.object(forKey: "bedtime") as? Double ?? 22 * 60 + 30 }
+        set { d.set(newValue, forKey: "bedtime") }
+    }
+    static var wakeTime: Double {
+        get { d.object(forKey: "wakeTime") as? Double ?? 7 * 60 }
+        set { d.set(newValue, forKey: "wakeTime") }
+    }
+    static var highHRAlert: Bool {
+        get { d.object(forKey: "highHRAlert") as? Bool ?? true }
+        set { d.set(newValue, forKey: "highHRAlert") }
+    }
+    static var highHR: Int {
+        get { d.object(forKey: "highHR") as? Int ?? 120 }
+        set { d.set(newValue, forKey: "highHR") }
+    }
+    static var lowHRAlert: Bool {
+        get { d.object(forKey: "lowHRAlert") as? Bool ?? false }
+        set { d.set(newValue, forKey: "lowHRAlert") }
+    }
+    static var lowHR: Int {
+        get { d.object(forKey: "lowHR") as? Int ?? 38 }
+        set { d.set(newValue, forKey: "lowHR") }
+    }
+    /// Resting metabolism (Mifflin-St Jeor), kcal per day
+    static var bmr: Double {
+        10 * massKg + 6.25 * heightCm - 5 * Double(age) + (female ? -161 : 5)
+    }
+
     /// Push-off distance in metres
     static var hPO: Double { max(0.15, (legCm - squatCm) / 100) }
     // Values learned by the analysis, used by the live detectors
@@ -251,8 +349,12 @@ struct PrefsSnapshot {
     var hrMax: Double
     var female: Bool
     var sleepTarget: Double
+    var mass: Double = 70
+    var age: Double = 25
+    var bmr: Double = 1700
 
     static func current() -> PrefsSnapshot {
-        PrefsSnapshot(hrMax: Prefs.hrMax, female: Prefs.female, sleepTarget: Prefs.sleepTarget)
+        PrefsSnapshot(hrMax: Prefs.hrMax, female: Prefs.female, sleepTarget: Prefs.sleepTarget,
+                      mass: Prefs.massKg, age: Double(Prefs.age), bmr: Prefs.bmr)
     }
 }

@@ -28,6 +28,9 @@ final class MinuteAggregator {
     private var prevBeatT: Double?
     private var prevValidRR: Int?
     private var mags: [Double] = []
+    private var xs: [Double] = [], ys: [Double] = [], zs: [Double] = []
+    private var accFirstT: Double?
+    private var accLastT: Double?
     private var gx = 0.0, gy = 0.0, gz = 0.0
 
     private func minuteStart(_ t: Double) -> Double { floor(t / 60.0) * 60.0 }
@@ -63,6 +66,9 @@ final class MinuteAggregator {
         ensure(t)
         let mag = (x * x + y * y + z * z).squareRoot()
         mags.append(mag)
+        xs.append(x); ys.append(y); zs.append(z)
+        if accFirstT == nil { accFirstT = t }
+        accLastT = t
         gx += x; gy += y; gz += z
     }
 
@@ -84,10 +90,20 @@ final class MinuteAggregator {
             c.act = mags.reduce(0) { $0 + abs($1 - mean) } / Double(mags.count)
             let g = Vec3(x: gx, y: gy, z: gz).normalized
             c.gx = g.x; c.gy = g.y; c.gz = g.z
+            // Breathing is only visible when you are still
+            if let a = c.act, a < Analysis.breathAct, let t0 = accFirstT, let t1 = accLastT, t1 - t0 >= 30 {
+                let fs = Double(mags.count) / max(t1 - t0 + 1, 1)
+                c.br = Breathing.fromAcc(x: xs, y: ys, z: zs, fs: fs)
+            }
         }
         if c.beats > 0 || c.act != nil { onMinute?(c) }
         rrSumValid = 0
         mags.removeAll(keepingCapacity: true)
+        xs.removeAll(keepingCapacity: true)
+        ys.removeAll(keepingCapacity: true)
+        zs.removeAll(keepingCapacity: true)
+        accFirstT = nil
+        accLastT = nil
         gx = 0; gy = 0; gz = 0
         current = nil
     }
@@ -114,6 +130,40 @@ final class StressDetector {
             streak = 0
             let lying = Analysis.isLying(m, ref: Prefs.uprightRef) ?? false
             onEpisode?(m.t, hr, !lying)
+        }
+    }
+}
+
+/// High / low heart-rate alerts: above or below your threshold for 10 minutes while you are not moving.
+final class HeartAlerts {
+    private var highStreak = 0
+    private var lowStreak = 0
+    private var lastHigh = 0.0
+    private var lastLow = 0.0
+
+    func evaluate(_ m: MinuteRecord) {
+        guard let hr = m.hr, m.validFrac >= 0.7 else { highStreak = 0; lowStreak = 0; return }
+        let still = (m.act ?? 0) < Analysis.stillAct
+        highStreak = (Prefs.highHRAlert && still && hr >= Double(Prefs.highHR)) ? highStreak + 1 : 0
+        lowStreak = (Prefs.lowHRAlert && hr <= Double(Prefs.lowHR)) ? lowStreak + 1 : 0
+
+        if highStreak >= 10 && m.t - lastHigh > 3600 {
+            lastHigh = m.t
+            highStreak = 0
+            SignalGuard.shared.schedule("fc.haute.\(Int(m.t))", title: "Fréquence cardiaque élevée",
+                                        body: "Ton cœur est au-dessus de \(Prefs.highHR) bpm depuis 10 minutes alors que tu ne bouges pas (\(Int(hr)) bpm).",
+                                        after: 1, withActions: false)
+            TimelineStore.shared.add(.init(kind: .alert, date: m.date, title: "Fréquence cardiaque élevée",
+                                           detail: "\(Int(hr)) bpm au repos pendant 10 min"))
+        }
+        if lowStreak >= 10 && m.t - lastLow > 3600 {
+            lastLow = m.t
+            lowStreak = 0
+            SignalGuard.shared.schedule("fc.basse.\(Int(m.t))", title: "Fréquence cardiaque basse",
+                                        body: "Ton cœur est sous \(Prefs.lowHR) bpm depuis 10 minutes (\(Int(hr)) bpm).",
+                                        after: 1, withActions: false)
+            TimelineStore.shared.add(.init(kind: .alert, date: m.date, title: "Fréquence cardiaque basse",
+                                           detail: "\(Int(hr)) bpm pendant 10 min"))
         }
     }
 }

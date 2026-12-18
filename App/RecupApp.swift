@@ -43,6 +43,11 @@ struct RecupApp: App {
     @StateObject private var engine = AnalysisEngine.shared
     @StateObject private var tests = TestStore.shared
     @StateObject private var recaps = RecapEngine.shared
+    @StateObject private var logs = LogStore.shared
+    @StateObject private var pedo = PedometerStore.shared
+    @StateObject private var timeline = TimelineStore.shared
+    @StateObject private var chat = ChatEngine.shared
+    @StateObject private var journal = JournalStore.shared
 
     var body: some Scene {
         WindowGroup {
@@ -51,12 +56,18 @@ struct RecupApp: App {
                 .environmentObject(engine)
                 .environmentObject(tests)
                 .environmentObject(recaps)
+                .environmentObject(logs)
+                .environmentObject(pedo)
+                .environmentObject(timeline)
+                .environmentObject(chat)
+                .environmentObject(journal)
                 .tint(Theme.recovery)
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
                 engine.refresh()
+                pedo.refresh()
                 Backup.runIfDue()
                 Provisioning.scheduleReminders()
             case .background:

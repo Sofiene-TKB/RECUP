@@ -62,15 +62,18 @@ final class PolarService: ObservableObject {
     @Published var accActive = false
     @Published var bluetoothOn = true
     @Published var lastError: String?
+    @Published var liveRMSSD: Double?      // last ~30 s, for the breathing session
 
     var api: PolarBleApi
     private let store = DataStore.shared
     private let guardian = SignalGuard.shared
     private let aggregator = MinuteAggregator()
     private let stress = StressDetector()
+    private let heartAlerts = HeartAlerts()
     private var filter = RRFilter()
     private var recentFlags: [Bool] = []
     private var lastBeatT: Double?
+    private var liveBeats: [(t: Double, rr: Int, ok: Bool)] = []
     private var hrTask: Task<Void, Never>?
     private var accTask: Task<Void, Never>?
     private var searchTask: Task<Void, Never>?
@@ -93,6 +96,8 @@ final class PolarService: ObservableObject {
         aggregator.onMinute = { [weak self] m in self?.minuteDone(m) }
         stress.onEpisode = { t, hr, notify in
             DataStore.shared.appendEpisode(t: t, hr: hr)
+            TimelineStore.shared.add(.init(kind: .bodyResponse, date: Date(timeIntervalSince1970: t),
+                                           title: "Réponse du corps", detail: "Cœur à \(Int(hr)) bpm sans effort physique"))
             if notify && Prefs.stressAlerts {
                 SignalGuard.shared.schedule("reponse.\(Int(t))",
                                             title: "Réponse du corps détectée",
@@ -273,10 +278,18 @@ final class PolarService: ObservableObject {
                 aggregator.addBeat(t: t, rr: rr, valid: ok)
                 store.appendBeat(t: t, rr: rr, valid: ok)
                 recentFlags.append(ok)
+                liveBeats.append((t, rr, ok))
                 if ok { anyValid = true }
             }
             if recentFlags.count > 20 { recentFlags.removeFirst(recentFlags.count - 20) }
             lastBeatT = t
+            liveBeats.removeAll { $0.t < t - 30 }
+            var ssd = 0.0, nd = 0
+            for i in 1..<max(liveBeats.count, 1) where liveBeats[i].ok && liveBeats[i - 1].ok {
+                let d = Double(liveBeats[i].rr - liveBeats[i - 1].rr)
+                ssd += d * d; nd += 1
+            }
+            liveRMSSD = nd >= 10 ? (ssd / Double(nd)).squareRoot() : nil
         } else if !hasContact {
             recentFlags.append(false)
             if recentFlags.count > 20 { recentFlags.removeFirst(recentFlags.count - 20) }
@@ -295,6 +308,7 @@ final class PolarService: ObservableObject {
         store.appendMinute(m)
         lastMinute = m
         stress.evaluate(m)
+        heartAlerts.evaluate(m)
     }
 
     private func tick() {

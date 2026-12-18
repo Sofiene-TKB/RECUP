@@ -1,6 +1,36 @@
 import SwiftUI
 import Charts
 
+enum SleepStage: String, CaseIterable {
+    case wake = "Éveil", rem = "Paradoxal", light = "Léger", deep = "Profond"
+
+    init?(code: Character) {
+        switch code {
+        case "W": self = .wake
+        case "R": self = .rem
+        case "L": self = .light
+        case "D": self = .deep
+        default: return nil
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .wake: return Theme.activity
+        case .rem: return Theme.decel
+        case .light: return Theme.speed
+        case .deep: return Theme.sleep
+        }
+    }
+}
+
+struct StageSegment: Identifiable {
+    let id = UUID()
+    let stage: SleepStage
+    let start: Date
+    let end: Date
+}
+
 struct NightView: View {
     @EnvironmentObject var engine: AnalysisEngine
     @State private var selectedKey: String = ""
@@ -11,88 +41,168 @@ struct NightView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 16) {
-                    if engine.nights.isEmpty {
-                        Card("Aucune nuit", icon: "moon") {
-                            Text("Porte la ceinture la nuit avec l'accéléromètre activé : la nuit sera détectée automatiquement au réveil.")
-                                .font(.subheadline).foregroundColor(.secondary)
-                        }
-                    } else if let n = selected {
-                        Picker("Nuit", selection: $selectedKey) {
-                            ForEach(engine.nights.reversed()) { night in
-                                Text("Nuit du " + Fmt.day(night.date)).tag(night.key)
-                            }
-                        }
-                        .pickerStyle(.menu)
-
-                        Card("Sommeil", icon: "bed.double") {
-                            StatRow(label: "Durée", value: Fmt.hours(n.sleepHours))
-                            StatRow(label: "Coucher → lever", value: "\(Fmt.time(n.startDate)) → \(Fmt.time(n.endDate))")
-                            StatRow(label: "Éveils (mouvements)", value: "\(n.awakeMin) min")
-                            if n.missingMin > 0 {
-                                StatRow(label: "Sans signal", value: "\(n.missingMin) min")
-                            }
-                            StatRow(label: "Qualité du signal", value: "\(Int(n.quality * 100)) %")
-                        }
-
-                        Card("Cœur et système nerveux", icon: "waveform.path.ecg") {
-                            StatRow(label: "VFC nocturne (RMSSD)", value: n.rmssd.map { "\(Int($0)) ms" } ?? "--")
-                            StatRow(label: "FC au repos", value: n.rhr.map { "\(Int($0.rounded())) bpm" } ?? "--")
-                            StatRow(label: "FC moyenne en dormant", value: n.avgHr.map { "\(Int($0.rounded())) bpm" } ?? "--")
-                        }
-
-                        Card("Fréquence cardiaque pendant la nuit", icon: "heart") {
-                            let points = minutes.filter { $0.hr != nil }
-                            if points.isEmpty {
-                                Text("Chargement…").font(.caption).foregroundColor(.secondary)
-                            } else {
-                                Chart {
-                                    RectangleMark(xStart: .value("Début", n.startDate),
-                                                  xEnd: .value("Fin", n.endDate))
-                                        .foregroundStyle(Color.indigo.opacity(0.12))
-                                    ForEach(points) { m in
-                                        LineMark(x: .value("Heure", m.date), y: .value("FC", m.hr ?? 0))
-                                            .foregroundStyle(Color.red)
-                                            .interpolationMethod(.monotone)
-                                    }
-                                }
-                                .chartYAxisLabel("bpm")
-                                .frame(height: 200)
-                            }
-                        }
-
-                        Card("Mouvements", icon: "figure.walk") {
-                            let acts = minutes.filter { $0.act != nil }
-                            if acts.isEmpty {
-                                Text("Pas de données d'accéléromètre.").font(.caption).foregroundColor(.secondary)
-                            } else {
-                                Chart {
-                                    ForEach(acts) { m in
-                                        BarMark(x: .value("Heure", m.date), y: .value("Activité", min(m.act ?? 0, 200)))
-                                            .foregroundStyle((m.act ?? 0) >= Analysis.sleepAct ? Color.orange : Color.indigo)
-                                    }
-                                }
-                                .frame(height: 120)
-                            }
+        ScrollView {
+            VStack(spacing: 16) {
+                if engine.nights.isEmpty {
+                    Text("Porte la ceinture la nuit avec l'accéléromètre activé : la nuit sera détectée automatiquement au réveil.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                        .tintCard(Theme.sleep)
+                } else if let n = selected {
+                    Picker("Nuit", selection: $selectedKey) {
+                        ForEach(engine.nights.reversed()) { night in
+                            Text("Nuit du " + Fmt.day(night.date)).tag(night.key)
                         }
                     }
+                    .pickerStyle(.menu)
+
+                    scoreCard(n)
+                    stagesCard(n)
+                    heartCard(n)
+                    hrChart(n)
                 }
-                .padding()
             }
-            .navigationTitle("Nuit")
-            .onAppear { loadSelected() }
-            .onChange(of: selectedKey) { _ in loadSelected() }
-            .onChange(of: engine.nights.count) { _ in loadSelected() }
+            .padding()
         }
+        .navigationTitle("Nuit")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { loadSelected() }
+        .onChange(of: selectedKey) { _, _ in loadSelected() }
+    }
+
+    // MARK: Cards
+
+    private func scoreCard(_ n: NightSummary) -> some View {
+        HStack(spacing: 20) {
+            BigRing(value: Double(n.sleepScore ?? 0) / 100, color: Theme.sleep,
+                    label: n.sleepScore.map { "\($0)" } ?? "--", size: 120)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Score de sommeil").font(.subheadline).foregroundStyle(.secondary)
+                Text(n.sleepScore.map { sleepScoreLabel($0) } ?? "--").font(.title2.bold())
+                Text(Fmt.hours(n.sleepHours) + " · " + Fmt.time(n.startDate) + " → " + Fmt.time(n.endDate))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .tintCard(Theme.sleep)
+    }
+
+    private func segments(_ n: NightSummary) -> [StageSegment] {
+        guard let h = n.hypno, !h.isEmpty else { return [] }
+        var out: [StageSegment] = []
+        var runStart = 0
+        let chars = Array(h)
+        for i in 1...chars.count {
+            if i == chars.count || chars[i] != chars[runStart] {
+                if let st = SleepStage(code: chars[runStart]) {
+                    out.append(StageSegment(stage: st,
+                                            start: Date(timeIntervalSince1970: n.start + Double(runStart) * 60),
+                                            end: Date(timeIntervalSince1970: n.start + Double(i) * 60)))
+                }
+                runStart = i
+            }
+        }
+        return out
+    }
+
+    private func stagesCard(_ n: NightSummary) -> some View {
+        let deep = n.deepMin ?? 0, rem = n.remMin ?? 0, light = n.lightMin ?? 0, wake = n.awakeMin
+        let total = max(deep + rem + light + wake, 1)
+        return VStack(alignment: .leading, spacing: 12) {
+            Label("Phases de sommeil", systemImage: "chart.bar.xaxis").font(.headline)
+            let segs = segments(n)
+            if segs.isEmpty {
+                Text("Phases indisponibles pour cette nuit.").font(.caption).foregroundStyle(.secondary)
+            } else {
+                Chart(segs) { s in
+                    RectangleMark(xStart: .value("Début", s.start), xEnd: .value("Fin", s.end),
+                                  y: .value("Phase", s.stage.rawValue))
+                        .foregroundStyle(s.stage.color)
+                        .cornerRadius(3)
+                }
+                .chartYScale(domain: SleepStage.allCases.map { $0.rawValue })
+                .chartXAxis { AxisMarks(values: .stride(by: .hour)) { _ in AxisGridLine(); AxisValueLabel(format: .dateTime.hour()) } }
+                .frame(height: 170)
+            }
+
+            GeometryReader { geo in
+                HStack(spacing: 2) {
+                    ForEach([(SleepStage.deep, deep), (.light, light), (.rem, rem), (.wake, wake)], id: \.0) { st, v in
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(st.color)
+                            .frame(width: max(2, geo.size.width * CGFloat(v) / CGFloat(total)))
+                    }
+                }
+            }
+            .frame(height: 12)
+
+            ForEach([(SleepStage.deep, deep), (.light, light), (.rem, rem), (.wake, wake)], id: \.0) { st, v in
+                HStack {
+                    Circle().fill(st.color).frame(width: 10, height: 10)
+                    Text(st.rawValue).font(.subheadline)
+                    Spacer()
+                    Text("\(v / 60) h \(String(format: "%02d", v % 60))").font(.subheadline.bold())
+                    Text("\(Int((Double(v) / Double(total) * 100).rounded())) %")
+                        .font(.caption).foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
+                }
+            }
+            Text("Phases estimées à partir de ton cœur et de tes mouvements, comme sur une montre : ce n'est pas un examen du sommeil en laboratoire.")
+                .font(.caption2).foregroundStyle(.secondary)
+        }
+        .tintCard(Theme.sleep)
+    }
+
+    private func heartCard(_ n: NightSummary) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Cœur, système nerveux, respiration", systemImage: "waveform.path.ecg").font(.headline)
+            StatRow(label: "VFC nocturne (RMSSD)", value: n.rmssd.map { "\(Int($0)) ms" } ?? "--")
+            StatRow(label: "FC au repos", value: n.rhr.map { "\(Int($0.rounded())) bpm" } ?? "--")
+            StatRow(label: "FC moyenne en dormant", value: n.avgHr.map { "\(Int($0.rounded())) bpm" } ?? "--")
+            StatRow(label: "Respiration", value: n.resp.map { String(format: "%.1f resp/min", $0) } ?? "--")
+            if let src = n.respSource {
+                Text("Respiration mesurée par les \(src).").font(.caption2).foregroundStyle(.secondary)
+            }
+            StatRow(label: "Réveils", value: "\(n.wakeBouts ?? 0) (\(n.awakeMin) min)")
+            if n.missingMin > 0 { StatRow(label: "Sans signal", value: "\(n.missingMin) min") }
+            StatRow(label: "Qualité du signal", value: "\(Int(n.quality * 100)) %")
+        }
+        .tintCard(Theme.recovery)
+    }
+
+    private func hrChart(_ n: NightSummary) -> some View {
+        let points = minutes.filter { $0.hr != nil && $0.t >= n.start && $0.t < n.end }
+        let resp = minutes.filter { $0.br != nil && $0.t >= n.start && $0.t < n.end }
+        return VStack(alignment: .leading, spacing: 8) {
+            Label("Fréquence cardiaque", systemImage: "heart.fill").font(.headline)
+            if points.isEmpty {
+                Text("Chargement…").font(.caption).foregroundStyle(.secondary)
+            } else {
+                Chart(points) { m in
+                    LineMark(x: .value("Heure", m.date), y: .value("FC", m.hr ?? 0))
+                        .foregroundStyle(Theme.heart)
+                        .interpolationMethod(.monotone)
+                }
+                .chartYScale(domain: .automatic(includesZero: false))
+                .frame(height: 150)
+            }
+            if !resp.isEmpty {
+                Label("Respiration", systemImage: "wind").font(.headline).padding(.top, 6)
+                Chart(resp) { m in
+                    PointMark(x: .value("Heure", m.date), y: .value("resp/min", m.br ?? 0))
+                        .foregroundStyle(Theme.speed)
+                        .symbolSize(12)
+                }
+                .chartYScale(domain: .automatic(includesZero: false))
+                .frame(height: 120)
+            }
+        }
+        .tintCard(Theme.heart)
     }
 
     private func loadSelected() {
         guard let n = selected else { return }
         if selectedKey.isEmpty { selectedKey = n.key }
-        let from = Date(timeIntervalSince1970: n.start - 3600)
-        let to = Date(timeIntervalSince1970: n.end + 3600)
+        let from = Date(timeIntervalSince1970: n.start - 600)
+        let to = Date(timeIntervalSince1970: n.end + 600)
         DispatchQueue.global(qos: .userInitiated).async {
             let mins = DataStore.shared.minutes(from: from, to: to)
             DispatchQueue.main.async { self.minutes = mins }

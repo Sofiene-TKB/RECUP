@@ -1,229 +1,355 @@
 import SwiftUI
 import Charts
 
-/// Interactive chart of one metric with 7 d / 1 m / 3 m / 6 m / 1 y periods
+/// Detail page of one metric, Google Health style: J / S / M / 3M / 6M / A, arrows to go back in time,
+/// big average, goal line, interactive chart, breakdown list and explanation.
 struct MetricDetailView: View {
     let def: MetricDef
-    @State private var period: ChartPeriod = .month
+    @State private var period: ChartPeriod = .week
+    @State private var offset = 0
     @State private var selected: Date?
+    @State private var intraday: [ValuePoint] = []
+    @State private var showLog = false
 
-    private var pts: [ValuePoint] { def.series(period) }
+    private var range: (start: Date, end: Date) { period.range(offset: offset) }
+    private var raw: [ValuePoint] { def.inRange(range) }
+    private var chartPoints: [ValuePoint] {
+        if period == .day, def.intraday != nil { return intraday }
+        return def.grouped(raw, by: period.chartGroup)
+    }
+    private var useBars: Bool { def.style == .bar && !(period == .day && def.id != "steps") }
 
     private var selectedPoint: ValuePoint? {
-        guard let s = selected, !pts.isEmpty else { return nil }
-        return pts.min { abs($0.date.timeIntervalSince(s)) < abs($1.date.timeIntervalSince(s)) }
+        guard let s = selected, !chartPoints.isEmpty else { return nil }
+        return chartPoints.min { abs($0.date.timeIntervalSince(s)) < abs($1.date.timeIntervalSince(s)) }
     }
-
-    private var useBars: Bool { def.aggregation == .sum && !def.sparse }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                header
-
                 Picker("Période", selection: $period) {
                     ForEach(ChartPeriod.allCases) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .sensoryFeedback(.selection, trigger: period)
 
-                chart
-                    .frame(height: 260)
-                    .tintCard(def.color)
+                HStack {
+                    Text(period.label(offset: offset)).font(.subheadline.bold())
+                    Spacer()
+                    navButton("chevron.left") { offset += 1 }
+                    navButton("chevron.right") { offset = max(0, offset - 1) }.disabled(offset == 0)
+                    navButton("arrow.uturn.backward") { offset = 0 }.disabled(offset == 0)
+                }
 
-                stats
+                header
+
+                chart
+                    .frame(height: 240)
+                    .padding(.vertical, 4)
+
+                if def.id == "sleep" || def.id == "sleepScore" || def.id == "deep" || def.id == "rem" {
+                    NavigationLink { NightView() } label: {
+                        Label("Phases et détail de chaque nuit", systemImage: "moon.stars.fill")
+                            .font(.subheadline.bold())
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .tintCard(Theme.sleep)
+                    }
+                    .buttonStyle(PressableStyle())
+                }
+                if def.area == .respiration {
+                    NavigationLink { RespirationView() } label: {
+                        Label("Étude de ta respiration", systemImage: "wind")
+                            .font(.subheadline.bold())
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .tintCard(Theme.speed)
+                    }
+                    .buttonStyle(PressableStyle())
+                }
+
+                breakdown
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Label("Comprendre", systemImage: "info.circle").font(.headline)
+                    Text("À propos : \(def.title.lowercased())").font(.headline)
                     Text(def.explanation).font(.subheadline).foregroundStyle(.secondary)
+                    if def.area == .sleep || def.area == .respiration || def.area == .vitals || def.area == .heart {
+                        Label("Fonction de bien-être et de sport, pas destinée à diagnostiquer ou traiter une maladie.", systemImage: "info.circle")
+                            .font(.caption).foregroundStyle(.secondary).padding(.top, 4)
+                    }
                 }
-                .tintCard(def.color)
             }
             .padding()
         }
         .navigationTitle(def.title)
         .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private var header: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: def.icon).foregroundStyle(def.color).font(.title2)
-            if let p = selectedPoint {
-                Text(def.format(p.value))
-                    .font(.system(size: 46, weight: .bold, design: .rounded))
-                    .contentTransition(.numericText())
-                Text(def.unit).foregroundStyle(.secondary)
-                Spacer()
-                Text(Fmt.day(p.date)).font(.subheadline).foregroundStyle(.secondary)
-            } else if let v = def.summary(period) {
-                Text(def.format(v))
-                    .font(.system(size: 46, weight: .bold, design: .rounded))
-                    .contentTransition(.numericText())
-                Text(def.unit).foregroundStyle(.secondary)
-                Spacer()
-                Text(summaryLabel).font(.subheadline).foregroundStyle(.secondary)
-            } else {
-                Text("--").font(.system(size: 46, weight: .bold, design: .rounded))
-                Spacer()
+        .toolbar {
+            if def.log != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showLog = true } label: { Image(systemName: "plus") }
+                }
             }
         }
-        .animation(.snappy, value: selectedPoint?.value)
-        .animation(.snappy, value: period)
+        .sheet(isPresented: $showLog) {
+            if let t = def.log { LogFormView(type: t) }
+        }
+        .onAppear { loadIntraday() }
+        .onChange(of: period) { _, _ in offset = 0; selected = nil; loadIntraday() }
+        .onChange(of: offset) { _, _ in selected = nil; loadIntraday() }
     }
 
-    private var summaryLabel: String {
-        switch def.aggregation {
-        case .mean: return "moyenne"
-        case .sum: return "total"
-        case .max: return "meilleur"
-        case .min: return "meilleur"
+    private func navButton(_ icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.subheadline.bold())
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(Theme.card))
+        }
+        .buttonStyle(PressableStyle())
+    }
+
+    private func loadIntraday() {
+        guard period == .day, let f = def.intraday else { intraday = []; return }
+        let day = range.start
+        DataStore.shared.flush()
+        DispatchQueue.global(qos: .userInitiated).async {
+            let pts = f(day)
+            DispatchQueue.main.async { intraday = pts }
         }
     }
+
+    // MARK: Header
+
+    private var header: some View {
+        let shownValue: Double? = selectedPoint?.value ?? (period == .day && def.intraday == nil ? raw.last?.value : def.summary(raw))
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(shownValue.map { def.format($0) } ?? "Aucune donnée")
+                    .font(.system(size: shownValue == nil ? 34 : 50, weight: .bold, design: .rounded))
+                    .contentTransition(.numericText())
+                if shownValue != nil {
+                    Text(def.unit + (selectedPoint == nil && period != .day ? " (\(def.summaryLabel))" : ""))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            .animation(.snappy, value: shownValue)
+            Text(headerSentence).font(.subheadline).foregroundStyle(.secondary)
+        }
+    }
+
+    private var headerSentence: String {
+        if let s = selectedPoint {
+            return period == .day ? Fmt.time(s.date) : Fmt.day(s.date)
+        }
+        if raw.isEmpty { return "Pas de mesure sur cette période." }
+        if let g = def.goal, period != .day {
+            let hit = raw.filter { def.higherIsBetter ? $0.value >= g : $0.value <= g }.count
+            return "Objectif atteint \(hit) jour\(hit > 1 ? "s" : "") sur \(raw.count)."
+        }
+        if def.aggregation == .sum, period != .day {
+            return "Total : \(def.format(raw.map { $0.value }.reduce(0, +))) \(def.unit)"
+        }
+        if let t = Metrics.weeklyTrend(raw), period != .day, raw.count >= 3 {
+            let better = (t > 0) == def.higherIsBetter
+            return (t >= 0 ? "En hausse : +" : "En baisse : ") + String(format: "%.\(max(def.digits, 1))f", t) + " \(def.unit) par semaine" + (abs(t) > 0.0001 ? (better ? " 👍" : "") : "")
+        }
+        return "\(raw.count) mesure\(raw.count > 1 ? "s" : "")"
+    }
+
+    // MARK: Chart
 
     @ViewBuilder
     private var chart: some View {
+        let pts = chartPoints
         if pts.isEmpty {
             VStack(spacing: 8) {
-                Image(systemName: "chart.xyaxis.line").font(.largeTitle).foregroundStyle(def.color.opacity(0.6))
-                Text("Pas encore de données sur cette période").font(.subheadline).foregroundStyle(.secondary)
+                Image(systemName: def.icon).font(.largeTitle).foregroundStyle(def.color.opacity(0.5))
+                Text("Pas de données").font(.subheadline).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(RoundedRectangle(cornerRadius: 20).fill(Theme.card))
         } else {
             Chart {
+                if let g = def.goal, period != .day {
+                    RuleMark(y: .value("Objectif", g))
+                        .foregroundStyle(def.color.opacity(0.6))
+                        .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                        .annotation(position: .top, alignment: .trailing) {
+                            Text("objectif").font(.caption2).foregroundStyle(.secondary)
+                        }
+                }
                 ForEach(pts) { p in
                     if useBars {
-                        BarMark(x: .value("Date", p.date, unit: period.groupsByWeek ? .weekOfYear : .day),
-                                y: .value(def.title, p.value))
-                            .foregroundStyle(def.color.gradient)
-                            .cornerRadius(4)
+                        BarMark(x: .value("Date", p.date, unit: barUnit), y: .value(def.title, p.value))
+                            .foregroundStyle(barColor(p).gradient)
+                            .cornerRadius(5)
+                    } else if def.style == .point || def.sparse {
+                        LineMark(x: .value("Date", p.date), y: .value(def.title, p.value))
+                            .foregroundStyle(def.color.opacity(0.5))
+                            .interpolationMethod(.monotone)
+                        PointMark(x: .value("Date", p.date), y: .value(def.title, p.value))
+                            .foregroundStyle(def.color)
+                            .symbolSize(50)
                     } else {
                         AreaMark(x: .value("Date", p.date), y: .value(def.title, p.value))
-                            .foregroundStyle(LinearGradient(colors: [def.color.opacity(0.35), def.color.opacity(0.0)],
+                            .foregroundStyle(LinearGradient(colors: [def.color.opacity(0.35), def.color.opacity(0.02)],
                                                             startPoint: .top, endPoint: .bottom))
-                            .interpolationMethod(.catmullRom)
+                            .interpolationMethod(.monotone)
                         LineMark(x: .value("Date", p.date), y: .value(def.title, p.value))
                             .foregroundStyle(def.color)
-                            .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round))
-                            .interpolationMethod(.catmullRom)
-                        if def.sparse || pts.count <= 31 {
-                            PointMark(x: .value("Date", p.date), y: .value(def.title, p.value))
-                                .foregroundStyle(def.color)
-                                .symbolSize(30)
-                        }
+                            .lineStyle(StrokeStyle(lineWidth: period == .day ? 1.5 : 3, lineCap: .round))
+                            .interpolationMethod(.monotone)
                     }
                 }
                 if let s = selectedPoint {
                     RuleMark(x: .value("Sélection", s.date))
-                        .foregroundStyle(Color.primary.opacity(0.3))
-                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                    PointMark(x: .value("Date", s.date), y: .value(def.title, s.value))
-                        .foregroundStyle(Color.white)
-                        .symbolSize(90)
+                        .foregroundStyle(Color.primary.opacity(0.35))
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
                 }
             }
             .chartYScale(domain: .automatic(includesZero: useBars))
+            .chartXScale(domain: range.start...range.end)
             .chartXSelection(value: $selected)
             .sensoryFeedback(.selection, trigger: selectedPoint?.date)
         }
     }
 
-    private var stats: some View {
-        let values = def.points().filter { $0.date >= period.start }.map { $0.value }
-        let trend = Metrics.weeklyTrend(def.points().filter { $0.date >= period.start })
-        return HStack(spacing: 10) {
-            statBox("Moyenne", values.isEmpty ? "--" : def.format(Metrics.aggregate(values, .mean)))
-            statBox("Min", values.min().map { def.format($0) } ?? "--")
-            statBox("Max", values.max().map { def.format($0) } ?? "--")
-            statBox("Tendance", trend.map { trendText($0) } ?? "--", color: trend.map { trendColor($0) })
+    private var barUnit: Calendar.Component {
+        if period == .day { return .hour }
+        return period.chartGroup ?? .day
+    }
+
+    private func barColor(_ p: ValuePoint) -> Color {
+        guard let g = def.goal, period != .day else { return def.color }
+        let ok = def.higherIsBetter ? p.value >= g : p.value <= g
+        return ok ? def.color : def.color.opacity(0.45)
+    }
+
+    // MARK: Breakdown list
+
+    private var breakdown: some View {
+        let cal = Calendar.current
+        var groups: [Date: [Double]] = [:]
+        for p in raw {
+            let k = cal.dateInterval(of: period.listGroup, for: p.date)?.start ?? p.date
+            groups[k, default: []].append(p.value)
+        }
+        let keys = groups.keys.sorted(by: >)
+        return VStack(alignment: .leading, spacing: 8) {
+            if !keys.isEmpty && period != .day {
+                HStack {
+                    Text(period.label(offset: offset)).font(.headline)
+                    Spacer()
+                    Text(def.aggregation == .sum ? "Total" : (def.aggregation == .mean ? "Moyenne" : def.summaryLabel.capitalized))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                ForEach(keys, id: \.self) { k in
+                    let v = Metrics.aggregate(groups[k] ?? [], def.aggregation)
+                    HStack {
+                        Text(rowLabel(k)).font(.subheadline)
+                        Spacer()
+                        Text("\(def.format(v)) \(def.unit)").font(.subheadline.bold())
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 12)
+                    .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
+                }
+            }
         }
     }
 
-    private func trendText(_ t: Double) -> String {
-        (t >= 0 ? "↗︎ +" : "↘︎ ") + String(format: "%.\(def.digits == 0 ? 1 : def.digits)f", t) + "/sem"
-    }
-
-    private func trendColor(_ t: Double) -> Color {
-        if abs(t) < 0.0001 { return .secondary }
-        return (t > 0) == def.higherIsBetter ? .green : .orange
-    }
-
-    private func statBox(_ title: String, _ value: String, color: Color? = nil) -> some View {
-        VStack(spacing: 4) {
-            Text(title).font(.caption2).foregroundStyle(.secondary)
-            Text(value).font(.footnote.bold()).foregroundStyle(color ?? .primary).lineLimit(1).minimumScaleFactor(0.6)
+    private func rowLabel(_ d: Date) -> String {
+        let cal = Calendar.current
+        switch period.listGroup {
+        case .day:
+            if cal.isDateInToday(d) { return "Aujourd'hui" }
+            if cal.isDateInYesterday(d) { return "Hier" }
+            return d.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))
+        case .month:
+            return d.formatted(.dateTime.month(.wide).year())
+        default:
+            if let i = cal.dateInterval(of: .weekOfYear, for: d) {
+                if i.contains(Date()) { return "Cette semaine" }
+                return i.start.formatted(.dateTime.day().month(.abbreviated)) + " – " + i.end.addingTimeInterval(-1).formatted(.dateTime.day().month(.abbreviated))
+            }
+            return Fmt.day(d)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
     }
 }
 
-/// Tile with latest value and sparkline, used on Today and Trends screens
+/// Compact tile (standard view) used on the Today screen
 struct MetricTile: View {
     let def: MetricDef
+    var expanded = false
 
     var body: some View {
-        let recent = def.series(.month)
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Image(systemName: def.icon).foregroundStyle(def.color)
+        let last = def.latest
+        let today = last.map { Calendar.current.isDateInToday($0.date) } ?? false
+        let hasData = last != nil
+        VStack(alignment: .leading, spacing: expanded ? 8 : 4) {
+            HStack(spacing: 6) {
+                Image(systemName: def.icon).font(.caption.bold()).foregroundStyle(hasData ? def.color : .secondary)
                 Text(def.title).font(.caption.bold()).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 0)
             }
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(def.latest.map { def.format($0.value) } ?? "--")
-                    .font(.system(size: 26, weight: .bold, design: .rounded))
-                    .contentTransition(.numericText())
-                Text(def.unit).font(.caption2).foregroundStyle(.secondary)
+            if let l = last {
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text(def.format(l.value))
+                        .font(.system(size: expanded ? 30 : 22, weight: .bold, design: .rounded))
+                        .contentTransition(.numericText())
+                    Text(def.unit).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                }
+                if !today {
+                    Text(Fmt.day(l.date)).font(.caption2).foregroundStyle(.secondary)
+                }
+            } else {
+                Text("Aucune donnée").font(.system(size: expanded ? 22 : 17, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.secondary)
             }
-            Sparkline(points: recent, color: def.color)
-                .frame(height: 26)
-                .opacity(recent.count >= 2 ? 1 : 0)
+            if expanded {
+                WeekBars(def: def).frame(height: 44)
+            }
         }
         .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: expanded ? 150 : 76, alignment: .topLeading)
         .background(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(Theme.card)
-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.gradient(def.color)))
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(hasData ? def.color.opacity(0.18) : Theme.card)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(hasData ? def.color.opacity(0.35) : Color.clear, lineWidth: 1)
         )
     }
 }
 
-struct TrendsView: View {
-    @EnvironmentObject var engine: AnalysisEngine
-    @EnvironmentObject var tests: TestStore
-
-    private let groups: [(String, [String])] = [
-        ("Récupération", ["readiness", "hrv", "rhr"]),
-        ("Sommeil & activité", ["sleep", "load", "active", "episodes"]),
-        ("Cardio", ["vo2rest", "cooper", "ruffier"]),
-        ("Détente & explosivité", ["cmj", "sj", "approach", "rsi", "pmax", "fvratio"]),
-        ("Vitesse & décélération", ["t30", "vmax", "decel", "conversion"]),
-    ]
+/// Last 7 days, one bar or dot per day (like the expanded cards of Google Health)
+struct WeekBars: View {
+    let def: MetricDef
 
     var body: some View {
-        let catalog = Metrics.catalog(engine: engine, tests: tests)
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    ForEach(groups, id: \.0) { group in
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text(group.0).font(.title3.bold())
-                            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                                ForEach(group.1, id: \.self) { id in
-                                    if let def = catalog.first(where: { $0.id == id }) {
-                                        NavigationLink { MetricDetailView(def: def) } label: { MetricTile(def: def) }
-                                            .buttonStyle(PressableStyle())
-                                    }
-                                }
-                            }
-                        }
-                    }
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        let days = (0..<7).reversed().compactMap { cal.date(byAdding: .day, value: -$0, to: today) }
+        let pts = def.points()
+        let values: [Double?] = days.map { d in pts.last(where: { cal.isDate($0.date, inSameDayAs: d) })?.value }
+        let maxV = max(values.compactMap { $0 }.max() ?? 1, def.goal ?? 0, 0.0001)
+        VStack(spacing: 3) {
+            HStack(alignment: .bottom, spacing: 5) {
+                ForEach(0..<7, id: \.self) { i in
+                    let v = values[i]
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(v == nil ? Color.secondary.opacity(0.18) : def.color)
+                        .frame(height: v.map { max(3, CGFloat($0 / maxV) * 30) } ?? 3)
+                        .frame(maxWidth: .infinity)
                 }
-                .padding()
             }
-            .navigationTitle("Tendances")
+            .frame(height: 30, alignment: .bottom)
+            HStack(spacing: 5) {
+                ForEach(0..<7, id: \.self) { i in
+                    Text(days[i].formatted(.dateTime.weekday(.narrow)))
+                        .font(.system(size: 9, weight: cal.isDateInToday(days[i]) ? .bold : .regular))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
+                }
+            }
         }
     }
 }

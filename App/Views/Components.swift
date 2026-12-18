@@ -72,6 +72,15 @@ struct TrendSymbol: View {
 }
 
 enum Fmt {
+    static func num(_ v: Double) -> String {
+        abs(v - v.rounded()) < 0.05 ? String(Int(v.rounded())) : String(format: "%.1f", v)
+    }
+    static func thousands(_ v: Int) -> String {
+        let f = NumberFormatter()
+        f.numberStyle = .decimal
+        f.locale = Locale(identifier: "fr_FR")
+        return f.string(from: NSNumber(value: v)) ?? String(v)
+    }
     static func hours(_ h: Double) -> String {
         let total = Int((h * 60).rounded())
         return "\(total / 60) h \(String(format: "%02d", total % 60))"
