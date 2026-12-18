@@ -173,19 +173,9 @@ private struct MotesLayer: View {
 /// Lifts a panel above the background: its shadow and a faint sheen shift with the tilt,
 /// as if a fixed light were above the phone.
 struct Floating: ViewModifier {
-    @ObservedObject private var tilt = TiltMotion.shared
     var depth: CGFloat = 1
-    func body(content: Content) -> some View {
-        let tx: CGFloat = CGFloat(tilt.x)
-        let ty: CGFloat = CGFloat(tilt.y)
-        let ox: CGFloat = -tx * 2 * depth
-        let oy: CGFloat = -ty * 2 * depth
-        let sx: CGFloat = tx * 10 * depth
-        let sy: CGFloat = 12 * depth + ty * 8 * depth
-        return content
-            .offset(x: ox, y: oy)
-            .shadow(color: .black.opacity(0.55), radius: 18 * depth, x: sx, y: sy)
-    }
+    // static now: a panel that moved with the tilt redrew its shadow 60 times a second
+    func body(content: Content) -> some View { content }
 }
 
 extension View {

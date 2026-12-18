@@ -5,6 +5,25 @@ struct ValuePoint: Identifiable, Equatable {
     let date: Date
     let value: Double
     var id: Date { date }
+
+    /// At most `max` points, keeping the shape: each bucket keeps its lowest and highest value
+    static func thinned(_ pts: [ValuePoint], max n: Int) -> [ValuePoint] {
+        guard pts.count > n, n >= 4 else { return pts }
+        let buckets = n / 2
+        let size = Double(pts.count) / Double(buckets)
+        var out: [ValuePoint] = []
+        out.reserveCapacity(n)
+        for b in 0..<buckets {
+            let lo = Int(Double(b) * size)
+            let hi = min(pts.count, Int(Double(b + 1) * size))
+            guard hi > lo else { continue }
+            let slice = pts[lo..<hi]
+            guard let mn = slice.min(by: { $0.value < $1.value }), let mx = slice.max(by: { $0.value < $1.value }) else { continue }
+            if mn.date <= mx.date { out.append(mn); if mx.date != mn.date { out.append(mx) } }
+            else { out.append(mx); out.append(mn) }
+        }
+        return out
+    }
 }
 
 /// J / S / M / 3M / 6M / A, like Google Health (plus 6 months)

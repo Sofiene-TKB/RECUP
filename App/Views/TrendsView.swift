@@ -10,12 +10,19 @@ struct MetricDetailView: View {
     @State private var selected: Date?
     @State private var intraday: [ValuePoint] = []
     @State private var showLog = false
+    // computed once per period change, not at every image (the chart is redrawn while the finger moves)
+    @State private var rawCache: [ValuePoint] = []
+    @State private var chartCache: [ValuePoint] = []
 
     private var range: (start: Date, end: Date) { period.range(offset: offset) }
-    private var raw: [ValuePoint] { def.inRange(range) }
-    private var chartPoints: [ValuePoint] {
-        if period == .day, def.intraday != nil { return intraday }
-        return def.grouped(raw, by: period.chartGroup)
+    private var raw: [ValuePoint] { rawCache }
+    private var chartPoints: [ValuePoint] { chartCache }
+
+    private func recompute() {
+        let r = def.inRange(range)
+        rawCache = r
+        let pts: [ValuePoint] = (period == .day && def.intraday != nil) ? intraday : def.grouped(r, by: period.chartGroup)
+        chartCache = ValuePoint.thinned(pts, max: 240)
     }
     private var useBars: Bool { def.style == .bar && !(period == .day && def.id != "steps") }
 
@@ -92,9 +99,11 @@ struct MetricDetailView: View {
         .sheet(isPresented: $showLog) {
             if let t = def.log { LogFormView(type: t) }
         }
-        .onAppear { loadIntraday() }
-        .onChange(of: period) { _, _ in offset = 0; selected = nil; loadIntraday() }
-        .onChange(of: offset) { _, _ in selected = nil; loadIntraday() }
+        .onAppear { recompute(); loadIntraday() }
+        .onChange(of: period) { _, _ in offset = 0; selected = nil; recompute(); loadIntraday() }
+        .onChange(of: offset) { _, _ in selected = nil; recompute(); loadIntraday() }
+        .onChange(of: intraday) { _, _ in recompute() }
+        .onChange(of: showLog) { _, open in if !open { recompute() } }
     }
 
     private func navButton(_ icon: String, action: @escaping () -> Void) -> some View {

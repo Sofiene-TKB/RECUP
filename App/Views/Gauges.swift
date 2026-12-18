@@ -57,20 +57,18 @@ struct TargetGauge: View {
         return ZStack(alignment: .bottom) {
             // milled glass tube
             RecessedWell(shape: Capsule())
-            // engraved scale
-            VStack(spacing: 0) {
-                ForEach(0..<21, id: \.self) { i in
-                    if i > 0 { Spacer(minLength: 0) }
-                    HStack {
-                        Rectangle().fill(Theme.silver.opacity(i % 5 == 0 ? 0.45 : 0.18))
-                            .frame(width: i % 5 == 0 ? 10 : 5, height: 0.6)
-                        Spacer()
-                        Rectangle().fill(Theme.silver.opacity(i % 5 == 0 ? 0.45 : 0.18))
-                            .frame(width: i % 5 == 0 ? 10 : 5, height: 0.6)
-                    }
+            // engraved scale (one drawing)
+            Canvas { ctx, sz in
+                let top: CGFloat = 18, bottom: CGFloat = sz.height - 18
+                for i in 0...20 {
+                    let y: CGFloat = top + (bottom - top) * CGFloat(i) / 20
+                    let major = i % 5 == 0
+                    let len: CGFloat = major ? 10 : 5
+                    let col = Theme.silver.opacity(major ? 0.45 : 0.18)
+                    ctx.fill(Path(CGRect(x: 7, y: y, width: len, height: 0.6)), with: .color(col))
+                    ctx.fill(Path(CGRect(x: sz.width - 7 - len, y: y, width: len, height: 0.6)), with: .color(col))
                 }
             }
-            .padding(.vertical, 18).padding(.horizontal, 7)
             // the light
             GeometryReader { g in
                 let inner = g.size.height - 12

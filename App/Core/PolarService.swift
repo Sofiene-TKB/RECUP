@@ -264,9 +264,11 @@ final class PolarService: ObservableObject {
     private func handleHr(hr: Int, rrs: [Int], contact: Bool, contactSupported: Bool) {
         let now = Date().timeIntervalSince1970
         let hasContact = !contactSupported || contact
-        contactOK = hasContact
+        // each assignment of a published value redraws the screens that watch the belt: only when it changes
+        if contactOK != hasContact { contactOK = hasContact }
         if hasContact { LiveBody.shared.beat(hr: hr, rrs: rrs) }
-        currentHR = (hasContact && hr > 0) ? hr : nil
+        let newHR: Int? = (hasContact && hr > 0) ? hr : nil
+        if currentHR != newHR { currentHR = newHR }
         guardian.alive()
 
         var anyValid = false
@@ -292,7 +294,8 @@ final class PolarService: ObservableObject {
                 let d = Double(liveBeats[i].rr - liveBeats[i - 1].rr)
                 ssd += d * d; nd += 1
             }
-            liveRMSSD = nd >= 10 ? (ssd / Double(nd)).squareRoot() : nil
+            let newRMSSD: Double? = nd >= 10 ? ((ssd / Double(nd)).squareRoot()).rounded() : nil
+            if liveRMSSD != newRMSSD { liveRMSSD = newRMSSD }
         } else if !hasContact {
             recentFlags.append(false)
             if recentFlags.count > 20 { recentFlags.removeFirst(recentFlags.count - 20) }
@@ -300,7 +303,8 @@ final class PolarService: ObservableObject {
 
         let ratio = recentFlags.isEmpty ? 0 : Double(recentFlags.filter { $0 }.count) / Double(recentFlags.count)
         if anyValid && ratio >= 0.6 {
-            lastValidBeat = Date()
+            // refreshed every 3 s at most: enough for the signal indicator
+            if lastValidBeat.map({ Date().timeIntervalSince($0) > 3 }) ?? true { lastValidBeat = Date() }
             guardian.valid()
         } else {
             guardian.invalidPacket()
@@ -418,6 +422,17 @@ extension PolarService {
             lastError = "Lecture ceinture : \(error.localizedDescription)"
             return nil
         }
+    }
+}
+
+// MARK: - Live breathing needs the chest accelerometer
+
+extension PolarService {
+    /// Starts the accelerometer stream if it is not running (even when switched off in the settings),
+    /// so the Breath theme can follow the chest live.
+    func ensureAccelerometer() {
+        guard state == .connected, !accActive, let id = Prefs.deviceId else { return }
+        startAcc(id)
     }
 }
 

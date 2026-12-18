@@ -662,12 +662,15 @@ final class AnalysisEngine: ObservableObject {
         let prefs = PrefsSnapshot.current()
         DispatchQueue.global(qos: .utility).async {
             let r = Analysis.run(prefs: prefs)
-            DispatchQueue.main.async { self.apply(r) }
+            // the charge history is computed here too, off the screen's thread
+            let charges = Intelligence.charges(nights: r.nights, loads: r.loads)
+            DispatchQueue.main.async { self.apply(r, charges: charges) }
         }
     }
 
-    private func apply(_ r: Analysis.Result) {
-        withAnimation(.easeInOut(duration: 0.4)) {
+    private func apply(_ r: Analysis.Result, charges: [String: ChargeResult]) {
+        // one plain update (an animated update of the whole app cost a lot each time the app came back)
+        do {
             nights = r.nights
             lastNight = r.lastNight
             readiness = r.readiness
@@ -678,7 +681,7 @@ final class AnalysisEngine: ObservableObject {
             hrvNormalMean = r.hrvNormal?.mean
             hrvNormalLow = r.hrvNormal?.low
             hrvNormalHigh = r.hrvNormal?.high
-            chargeMap = Intelligence.charges(nights: r.nights, loads: r.loads)
+            chargeMap = charges
         }
         if let ref = r.ref { Prefs.uprightRef = ref }
         if let rhr = r.nights.last?.rhr { Prefs.lastRHR = rhr }

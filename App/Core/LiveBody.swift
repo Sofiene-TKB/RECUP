@@ -27,8 +27,62 @@ final class LiveBody {
             if lastBeat == nil || now.timeIntervalSince(lastBeat!) > 3 { lastBeat = now }
         }
         if hr > 25 { bpm = Double(hr) }
-        // instantaneous heart rate for the breath polarity
-        if let rr = rrs.last, rr > 250 { pushHR(t: now.timeIntervalSince1970, hr: 60000 / Double(rr)) }
+        // every beat of the packet, back-dated from now, feeds the breathing seen through the heart
+        let valid = rrs.filter { $0 > 250 && $0 < 2500 }
+        var tBeat = now.timeIntervalSince1970
+        var stamps: [(Double, Double)] = []
+        for rr in valid.reversed() {
+            stamps.append((tBeat, 60000 / Double(rr)))
+            tBeat -= Double(rr) / 1000
+        }
+        for (t, ihr) in stamps.reversed() {
+            pushHR(t: t, hr: ihr)
+            rsaStep(t: t, hr: ihr)
+        }
+    }
+
+    // MARK: breath seen through the heart (respiratory sinus arrhythmia)
+    // The heart speeds up when you breathe in and slows down when you breathe out:
+    // the beat-to-beat heart rate, filtered to the breathing band (≈ 0.1–0.5 Hz), follows your breath.
+    private var rsaLast: Double?
+    private var rsaFast = 0.0
+    private var rsaBase = 0.0
+    private var rsaVar = 4.0
+    private var rsaStarted = false
+    private(set) var rsaValue = 0.0
+    private var rsaTime = Date.distantPast
+    private var rsaLastUp: Double?
+    private var rsaWasUp = false
+
+    private func rsaStep(t: Double, hr: Double) {
+        guard !rsaStarted || abs(hr - rsaFast) < 40 else { return }      // ectopic beat or artefact
+        if !rsaStarted { rsaFast = hr; rsaBase = hr; rsaStarted = true; rsaLast = t; return }
+        let dt = min(3, max(0.25, t - (rsaLast ?? t)))
+        rsaLast = t
+        let aFast = 1 - exp(-dt * 2 * Double.pi * 0.5)
+        let aSlow = 1 - exp(-dt * 2 * Double.pi * 0.07)
+        let aVar = 1 - exp(-dt / 25)
+        rsaFast += (hr - rsaFast) * aFast
+        rsaBase += (rsaFast - rsaBase) * aSlow
+        let d = rsaFast - rsaBase
+        rsaVar += (d * d - rsaVar) * aVar
+        let sd = max(rsaVar.squareRoot(), 0.6)
+        rsaValue = max(-1, min(1, d / (1.5 * sd)))
+        rsaTime = Date()
+        // rate from the heart when the chest is not readable
+        if rsaValue > 0.2 && !rsaWasUp {
+            if let lu = rsaLastUp {
+                let period = t - lu
+                if period > 1.5 && period < 20 && !chestLive {
+                    let r = 60 / period
+                    breathRate = breathRate.map { $0 * 0.7 + r * 0.3 } ?? r
+                }
+            }
+            rsaLastUp = t
+            rsaWasUp = true
+        } else if rsaValue < -0.2 {
+            rsaWasUp = false
+        }
     }
 
     /// 0…1, 1 right on the beat, decaying fast (systole) with a small second bump (dicrotic notch)
@@ -39,6 +93,13 @@ final class LiveBody {
         let main = exp(-phase * 9)
         let notch = 0.25 * exp(-pow((phase - 0.32) * 14, 2))
         return min(1, main + notch)
+    }
+
+    /// Identifies the current beat (real or continued between two packets); changes exactly when the visual pulse fires
+    func beatID(at date: Date) -> Double? {
+        guard let lb = lastBeat, date.timeIntervalSince(lb) < 6 else { return nil }
+        let n = floor(date.timeIntervalSince(lb) / beatPeriod)
+        return lb.timeIntervalSince1970 + n * beatPeriod
     }
 
     var heartLive: Bool { lastBeat.map { Date().timeIntervalSince($0) < 6 } ?? false }
@@ -54,6 +115,7 @@ final class LiveBody {
     private var sigVar = 1.0
     private(set) var breathValue = 0.0         // −1 … 1
     private var lastSample = Date.distantPast
+    private var lastChestMotion = Date.distantPast
     private var polarity = 1.0
     // breathing rate from upward crossings
     private var lastUp: Double?
@@ -68,6 +130,7 @@ final class LiveBody {
     /// t in seconds (sensor clock), x/y/z in mG — called for every accelerometer sample
     func acc(t: Double, x: Double, y: Double, z: Double) {
         // work at ~12 Hz whatever the sensor rate
+        if let lt = lastT, t < lt - 1 { lastT = nil }              // the stream restarted: clock went back
         if let lt = lastT, t - lt < 0.08 { return }
         let dt = min(0.5, max(0.02, lastT.map { t - $0 } ?? 0.08))
         lastT = t
@@ -91,6 +154,7 @@ final class LiveBody {
         // big movements (walking, sport) are not breathing: let the value relax to 0
         if abs(raw) > 120 {
             sig *= 0.9
+            lastChestMotion = Date()
         } else {
             sig = raw
         }
@@ -143,12 +207,33 @@ final class LiveBody {
         if n > 15 && acc < 0 { polarity = -polarity }
     }
 
-    var breathLive: Bool { Date().timeIntervalSince(lastSample) < 3 }
+    /// The chest movement is readable right now
+    var chestLive: Bool { Date().timeIntervalSince(lastSample) < 3 && Date().timeIntervalSince(lastChestMotion) > 2 }
+    /// The breathing is followed live, by the chest or by the heart
+    var breathLive: Bool { chestLive || Date().timeIntervalSince(rsaTime) < 5 }
 
-    /// −1 … 1; when the belt does not move with your chest, a calm guided rhythm takes over
+    enum Source { case chest, heart, none }
+    var source: Source {
+        if chestLive { return .chest }
+        if Date().timeIntervalSince(rsaTime) < 5 { return .heart }
+        return .none
+    }
+
+    private var shown = 0.0
+    private var shownAt = Date.distantPast
+
+    /// −1 (end of exhale) … 1 (end of inhale), always from your own body; 0 and still when nothing is received
     func breath(at date: Date) -> Double {
-        if breathLive { return breathValue }
-        let rate = breathRate ?? 6
-        return sin(date.timeIntervalSinceReferenceDate * 2 * Double.pi * rate / 60)
+        let target: Double
+        switch source {
+        case .chest: target = breathValue
+        case .heart: target = rsaValue
+        case .none: target = 0
+        }
+        // smooth between samples so the motion stays fluid at 60–120 images per second
+        let dt = min(0.1, max(0, date.timeIntervalSince(shownAt)))
+        shownAt = date
+        shown += (target - shown) * min(1, dt * 6)
+        return shown
     }
 }

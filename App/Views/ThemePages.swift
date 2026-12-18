@@ -198,34 +198,25 @@ struct RecoveryPage: View {
 
 struct HeartPage: View {
     @EnvironmentObject var engine: AnalysisEngine
-    @EnvironmentObject var polar: PolarService
     @State private var hour: Double = Double(Calendar.current.component(.hour, from: Date()))
     @State private var hourly: [Int: (avg: Double, min: Double, max: Double)] = [:]
-    @State private var measuring = false
-    @State private var measureLeft = 0
-    @State private var measureSamples: [Double] = []
-    @State private var measureResult: Double?
-    @State private var measureTask: Task<Void, Never>?
 
     var body: some View {
         let n = engine.lastNight
         ScrollView {
             VStack(spacing: 22) {
-                ZStack {
-                    DialGauge(value: Double(polar.currentHR ?? 0), range: 30...max(Prefs.hrMax, 160), label: "FC", unit: "bpm", size: 230,
-                              zones: heartZones)
-                    HeartbeatRing().frame(width: 260, height: 260).allowsHitTesting(false)
-                }
-                .padding(.top, 6)
-                Text(polar.currentHR != nil ? "En direct : le fond et l'anneau battent avec ton cœur" : "Mets la ceinture pour le direct")
-                    .font(.system(size: 12, weight: .light)).foregroundStyle(Theme.chrome.opacity(0.8))
+                LiveHeartDial().padding(.top, 6)
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                     StatPlate(title: "Repos", value: n?.rhr.map { "\(Int($0.rounded()))" } ?? "—")
                     StatPlate(title: "VFC nuit", value: n?.rmssd.map { "\(Int($0.rounded())) ms" } ?? "—")
                     StatPlate(title: "Moy. jour", value: engine.todayLoad?.hrAvg.map { "\(Int($0.rounded()))" } ?? "—")
                 }
                 hourScrubber
-                hrvMeasure
+                HeartAveragesSection()
+                LuxHeader(title: "Récupération après l'effort")
+                RecoveryGoalCard()
+                OrthostaticCard()
+                HRVMeasureCard()
                 StressDayCard()
                 LuxHeader(title: "Courbes")
                 MetricLinkRow(id: "hr", title: "Fréquence cardiaque", icon: "waveform.path.ecg")
@@ -238,14 +229,7 @@ struct HeartPage: View {
         .themed(.heart, heart: true)
         .navigationTitle("Cœur")
         .task { loadHours() }
-        .onDisappear { measureTask?.cancel() }
-    }
-
-    private var heartZones: [(Double, Color)] {
-        let r = max(Prefs.hrMax - Prefs.lastRHR, 40)
-        let rhr = Prefs.lastRHR
-        let m = ThemeKind.heart.metal
-        return [(rhr + 0.5 * r, Theme.chromeDark), (rhr + 0.7 * r, m.glowDeep), (rhr + 0.85 * r, m.glow), (max(Prefs.hrMax, 160), m.glowLight)]
+        .onAppear { BreathStore.shared.refresh(nights: engine.nights) }
     }
 
     /// Turn the knob to go back through today, hour by hour
@@ -291,7 +275,58 @@ struct HeartPage: View {
         }
     }
 
-    /// Hold to measure your HRV for 2 minutes, still and breathing calmly
+}
+
+/// Live heart-rate dial; hold it to feel your own heart beating in your hand
+struct LiveHeartDial: View {
+    @EnvironmentObject var polar: PolarService
+    @State private var feeling = false
+
+    var body: some View {
+        VStack(spacing: 8) {
+            ZStack {
+                DialGauge(value: Double(polar.currentHR ?? 0), range: 30...max(Prefs.hrMax, 160), label: "FC", unit: "bpm", size: 230,
+                          zones: heartZones)
+                HeartbeatRing().frame(width: 260, height: 260).allowsHitTesting(false)
+            }
+            .scaleEffect(feeling ? 0.97 : 1)
+            .animation(.spring(response: 0.3), value: feeling)
+            .onLongPressGesture(minimumDuration: 0.35, maximumDistance: 40, perform: {}, onPressingChanged: { pressing in
+                if pressing && polar.currentHR != nil {
+                    feeling = true
+                    BodyHaptics.shared.start(.heart)
+                } else if !pressing {
+                    feeling = false
+                    BodyHaptics.shared.stop()
+                }
+            })
+            Text(feeling ? "Tu sens ton cœur : une vibration à chaque battement"
+                 : (polar.currentHR != nil ? "Maintiens le cadran pour sentir ton cœur battre" : "Mets la ceinture pour le direct"))
+                .font(.system(size: 12, weight: .light)).foregroundStyle(Theme.chrome.opacity(0.8))
+        }
+        .onDisappear { BodyHaptics.shared.stop() }
+    }
+
+    private var heartZones: [(Double, Color)] {
+        let r = max(Prefs.hrMax - Prefs.lastRHR, 40)
+        let rhr = Prefs.lastRHR
+        let m = ThemeKind.heart.metal
+        return [(rhr + 0.5 * r, Theme.chromeDark), (rhr + 0.7 * r, m.glowDeep), (rhr + 0.85 * r, m.glow), (max(Prefs.hrMax, 160), m.glowLight)]
+    }
+}
+
+/// HRV measured for 2 minutes, still and breathing calmly
+struct HRVMeasureCard: View {
+    @EnvironmentObject var engine: AnalysisEngine
+    @EnvironmentObject var polar: PolarService
+    @State private var measuring = false
+    @State private var measureLeft = 0
+    @State private var measureSamples: [Double] = []
+    @State private var measureResult: Double?
+    @State private var measureTask: Task<Void, Never>?
+
+    var body: some View { hrvMeasure.onDisappear { measureTask?.cancel() } }
+
     private var hrvMeasure: some View {
         VStack(spacing: 12) {
             Text("Mesure de VFC").luxLabel()
@@ -364,6 +399,8 @@ struct BreathPage: View {
         ScrollView {
             VStack(spacing: 22) {
                 BreathSphere().frame(height: 250).padding(.top, 4)
+                Text("Maintiens la sphère pour sentir ta respiration dans ta main")
+                    .font(.system(size: 12, weight: .light)).foregroundStyle(Theme.chrome.opacity(0.8))
                 PeriodKeys(days: $days)
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                     ForEach(BreathSituation.allCases) { s in
@@ -376,6 +413,8 @@ struct BreathPage: View {
                 }
                 .sensoryFeedback(.selection, trigger: situation)
                 chart
+                TierLadder(scale: .resp(situation), value: store.average(situation, days: days))
+                    .id(situation)
                 Text("Repos : éveillé et immobile. Nuit : pendant le sommeil détecté. Activité : cœur au-dessus de 40 % de ta réserve ou en mouvement, seulement quand le rythme de la poitrine est net (moins fréquent). Global : toutes les minutes mesurées.")
                     .font(.system(size: 11, weight: .light)).foregroundStyle(Theme.chrome.opacity(0.7))
                 if store.computing { ProgressView().tint(ThemeKind.breath.metal.glow) }
@@ -387,7 +426,10 @@ struct BreathPage: View {
         }
         .themed(.breath, breath: true)
         .navigationTitle("Respiration")
-        .onAppear { store.refresh(nights: engine.nights) }
+        .onAppear {
+            store.refresh(nights: engine.nights)
+            PolarService.shared.ensureAccelerometer()
+        }
     }
 
     private var chart: some View {
@@ -420,6 +462,14 @@ struct BreathPage: View {
 /// A sphere of light that swells on the inhale and empties on the exhale, live from the strap
 struct BreathSphere: View {
     @Environment(\.luxMetal) private var metal
+
+    private var sourceLabel: String {
+        switch LiveBody.shared.source {
+        case .chest: return "en direct · mouvement de ta poitrine"
+        case .heart: return "en direct · lu dans ton rythme cardiaque"
+        case .none: return "en attente de ta respiration\nmets la ceinture"
+        }
+    }
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 60)) { ctx in
             let b: Double = LiveBody.shared.breath(at: ctx.date)
@@ -433,16 +483,25 @@ struct BreathSphere: View {
                     .overlay(Circle().stroke(metal.rim, lineWidth: 1))
                     .scaleEffect(s)
                 VStack(spacing: 4) {
-                    Text(b >= 0 ? "Inspire" : "Expire").font(.system(size: 13, weight: .medium)).tracking(2).textCase(.uppercase)
-                        .foregroundStyle(metal.ink)
-                    Text(LiveBody.shared.breathRate.map { String(format: "%.0f /min", $0) } ?? "—")
+                    if live {
+                        Text(b >= 0 ? "Inspire" : "Expire").font(.system(size: 13, weight: .medium)).tracking(2).textCase(.uppercase)
+                            .foregroundStyle(metal.ink)
+                    }
+                    Text(live ? (LiveBody.shared.breathRate.map { String(format: "%.0f /min", $0) } ?? "…") : "—")
                         .font(Theme.numerals(30, .light)).foregroundStyle(metal.ink)
-                    Text(live ? "en direct" : "rythme guidé").font(.system(size: 10, weight: .light)).foregroundStyle(metal.ink.opacity(0.7))
+                    Text(sourceLabel).font(.system(size: 10, weight: .light)).foregroundStyle(metal.ink.opacity(0.75))
+                        .multilineTextAlignment(.center)
                 }
+                .frame(width: 160)
             }
             .frame(width: 230, height: 230)
             .frame(maxWidth: .infinity)
         }
+        .contentShape(Circle())
+        .onLongPressGesture(minimumDuration: 0.35, maximumDistance: 40, perform: {}, onPressingChanged: { pressing in
+            if pressing { BodyHaptics.shared.start(.breath) } else { BodyHaptics.shared.stop() }
+        })
+        .onDisappear { BodyHaptics.shared.stop() }
     }
 }
 
@@ -751,6 +810,7 @@ struct PerformancePage: View {
                     StatPlate(title: "RSI", value: tests.best(.dropJump, key: "rsi").map { String(format: "%.2f", $0) } ?? "—")
                     StatPlate(title: "VO2max", value: tests.best(.cooper, key: "vo2").map { String(format: "%.0f", $0) } ?? "—")
                 }
+                JumpForecastCard { launchTest = true }
                 JumpLever { launchTest = true }
                 if !cmj.isEmpty {
                     let i = min(Int(pick), cmj.count - 1)

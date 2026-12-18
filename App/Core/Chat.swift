@@ -212,6 +212,37 @@ enum CoachContext {
             }
         }
 
+        // Breathing and heart-rate averages by situation, with goal tiers
+        let bs = BreathStore.shared
+        var tierLines: [String] = []
+        for sit in BreathSituation.allCases {
+            let rScale = TierScale.resp(sit), hScale = TierScale.heart(sit)
+            let r = bs.average(sit, days: 30), h = bs.heartAverage(sit, days: 30)
+            let rg = TierGoals.shared.goal(rScale.id).map { " objectif \(TierScale.names[$0])" } ?? ""
+            let hg = TierGoals.shared.goal(hScale.id).map { " objectif \(TierScale.names[$0])" } ?? ""
+            let rTxt = r.map { String(format: "%.1f/min (%@)", $0, TierScale.names[rScale.tier(of: $0)]) } ?? "?"
+            let hTxt = h.map { String(format: "%.0f bpm (%@)", $0, TierScale.names[hScale.tier(of: $0)]) } ?? "?"
+            tierLines.append("\(sit.title) : respiration \(rTxt)\(rg) · cœur \(hTxt)\(hg)")
+        }
+        if let rec = Recovery.hrr1(loads: AnalysisEngine.shared.loads) {
+            let g = TierGoals.shared.goal(TierScale.hrr.id).map { " objectif \(TierScale.names[$0])" } ?? ""
+            tierLines.append(String(format: "Récupération cardiaque 1 min : %.0f bpm (%@)", rec.median, TierScale.names[TierScale.hrr.tier(of: rec.median)]) + g)
+        }
+        out.append("\nMOYENNES 30 JOURS ET PALIERS (Élite > Excellent > Très bon > Bon > Moyen > À travailler > Faible)")
+        out.append(contentsOf: tierLines)
+
+        // Orthostatic tests and jump forecast
+        let orthos = OrthoStore.shared.results.suffix(15)
+        if !orthos.isEmpty {
+            out.append("\nTESTS ORTHOSTATIQUES (allongé puis debout)")
+            for o in orthos {
+                out.append("\(DayKey.key(o.date)) : FC allongé \(Int(o.hrRest)) · pic \(Int(o.hrPeak)) · debout \(Int(o.hrStand)) · VFC allongé \(o.rmssdRest.map { String(Int($0)) } ?? "?") ms")
+            }
+        }
+        if let f = JumpForecast.compute(results: TestStore.shared.results, charges: AnalysisEngine.shared.chargeMap, lastNight: AnalysisEngine.shared.lastNight) {
+            out.append(String(format: "\nPRÉVISION CMJ DU JOUR : %.1f ± %.1f cm (niveau récent %.1f cm)", f.value, f.band, f.base))
+        }
+
         // Other entries
         let skip: [LogType] = [.weight, .food, .water]
         let other = logs.entries.filter { !skip.contains($0.type) }

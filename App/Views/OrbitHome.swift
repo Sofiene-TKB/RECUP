@@ -1,52 +1,42 @@
 import SwiftUI
 
-/// Home: your charge of the day is the core; the six themes orbit around it at different depths.
-/// Turn the orbit with a finger (inertia, a detent each time a theme reaches the front),
-/// touch a theme to dive into it.
+/// Home: an astrolabe. The fixed outer plate carries an engraved sky (hours, constellations);
+/// the golden wheel inside carries the six themes as celestial bodies, around the Sun (your charge).
+/// Turn the wheel with your finger like a real dial: it follows the finger exactly, keeps its momentum,
+/// and clicks into place under the golden index at the top. Touch a body to dive into it.
 struct OrbitHome: View {
+    // the belt is watched only by the two small views that show it (BeltDot, AstroPlate):
+    // its updates every second no longer redraw the astrolabe
     @EnvironmentObject var engine: AnalysisEngine
-    @EnvironmentObject var polar: PolarService
-    @EnvironmentObject var tests: TestStore
-    @EnvironmentObject var pedo: PedometerStore
     @Namespace private var zoom
 
     @State private var path: [ThemeKind] = []
-    @State private var rot: Double = 0
-    @State private var dragStartRot: Double?
-    @State private var lastDragX: CGFloat = 0
-    @State private var lastDragTime = Date()
-    @State private var velocity: Double = 0
-    @State private var inertia: Task<Void, Never>?
-    @State private var front = 0
+    @State private var selected = 0
     @State private var showSettings = false
     @State private var showBelt = false
     @State private var showStart = false
     @State private var showLog = false
 
-    private let bodies = ThemeKind.orbit
-    private var step: Double { 2 * Double.pi / Double(bodies.count) }
-
     var body: some View {
         NavigationStack(path: $path) {
             GeometryReader { geo in
-                let w = geo.size.width
-                let h = geo.size.height
-                ZStack {
-                    VStack(spacing: 0) {
-                        topBar
-                        Spacer(minLength: 0)
+                let d: CGFloat = min(geo.size.width - 16, geo.size.height * 0.56)
+                VStack(spacing: 14) {
+                    topBar
+                    Spacer(minLength: 0)
+                    AstrolabeWheel(diameter: d, selected: $selected, zoom: zoom, charge: engine.todayCharge?.score) { k in
+                        path.append(k)
                     }
-                    orbit(width: w, height: h)
-                    VStack(spacing: 14) {
-                        Spacer(minLength: 0)
-                        frontPlate
-                        actions
-                    }
-                    .padding(.horizontal)
-                    .padding(.bottom, 8)
+                    .frame(width: d, height: d)
+                    Spacer(minLength: 0)
+                    AstroPlate(selected: selected) { path.append($0) }
+                    actions
                 }
+                .padding(.horizontal)
+                .padding(.bottom, 8)
+                .frame(width: geo.size.width, height: geo.size.height)
             }
-            .background(NebulaBackground(palette: ThemeKind.recovery.palette))
+            .background(CelestialBackground(kind: .recovery, showBody: false).ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: ThemeKind.self) { k in
                 ThemePage(kind: k)
@@ -59,15 +49,12 @@ struct OrbitHome: View {
         }
     }
 
-    // MARK: top
-
     private var topBar: some View {
         HStack {
             Button { showBelt = true } label: {
                 ZStack(alignment: .topTrailing) {
-                    MachinedButtonFace(icon: "heart.text.square", size: 42)
-                    Circle().fill(polar.quality.color).frame(width: 9, height: 9)
-                        .overlay(Circle().stroke(Color.black.opacity(0.8), lineWidth: 1.5))
+                    MachinedButtonFace(icon: "heart.text.square", size: 40)
+                    BeltDot()
                 }
             }
             .buttonStyle(PressableStyle())
@@ -78,160 +65,61 @@ struct OrbitHome: View {
                     .font(.system(size: 11, weight: .light)).foregroundStyle(Theme.chrome.opacity(0.8))
             }
             Spacer()
-            Button { showSettings = true } label: { MachinedButtonFace(icon: "person.fill", size: 42) }
+            Button { showSettings = true } label: { MachinedButtonFace(icon: "person.fill", size: 40) }
                 .buttonStyle(PressableStyle())
         }
-        .padding(.horizontal)
         .padding(.top, 6)
     }
 
-    // MARK: orbit
-
-    private func orbit(width w: CGFloat, height h: CGFloat) -> some View {
-        let cx: CGFloat = w / 2
-        let cy: CGFloat = h * 0.40
-        let rx: CGFloat = w * 0.40
-        let ry: CGFloat = w * 0.16
-        return ZStack {
-            // orbit path, faint, broken behind the core
-            Ellipse()
-                .stroke(LinearGradient(colors: [Theme.silver.opacity(0.05), Theme.silver.opacity(0.28)], startPoint: .top, endPoint: .bottom),
-                        style: StrokeStyle(lineWidth: 0.7, dash: [2, 5]))
-                .frame(width: rx * 2, height: ry * 2)
-                .position(x: cx, y: cy)
-            ForEach(Array(bodies.enumerated()), id: \.element) { i, k in
-                let a: Double = rot + Double(i) * step + Double.pi / 2
-                let depth: Double = sin(a)
-                let x: CGFloat = cx + rx * CGFloat(cos(a))
-                let y: CGFloat = cy + ry * CGFloat(depth)
-                let near: Double = (depth + 1) / 2
-                Button { open(k) } label: {
-                    OrbitBody(kind: k, value: valueText(k), size: 74)
-                        .environment(\.luxMetal, k.metal)
-                }
-                .buttonStyle(PressableStyle())
-                .matchedTransitionSource(id: k, in: zoom)
-                .scaleEffect(0.52 + 0.48 * near)
-                .opacity(0.45 + 0.55 * near)
-                .blur(radius: depth < -0.2 ? CGFloat(-depth) * 1.6 : 0)
-                .position(x: x, y: y)
-                .zIndex(depth)
-            }
-            // the core: today's charge
-            Button { open(.recovery) } label: { CoreDial() }
-                .buttonStyle(PressableStyle())
-                .matchedTransitionSource(id: ThemeKind.recovery, in: zoom)
-                .position(x: cx, y: cy)
-                .zIndex(0)
+    private var actions: some View {
+        HStack(spacing: 0) {
+            Button { showStart = true } label: { actionFace("Démarrer", "play.fill") }
+                .buttonStyle(PressableStyle()).frame(maxWidth: .infinity)
+            Button { showLog = true } label: { actionFace("Saisir", "square.and.pencil") }
+                .buttonStyle(PressableStyle()).frame(maxWidth: .infinity)
+            NavigationLink { PlannerView().environment(\.luxMetal, ThemeKind.recovery.metal) } label: { actionFace("Viser", "scope") }
+                .buttonStyle(PressableStyle()).frame(maxWidth: .infinity)
         }
-        .frame(width: w, height: h)
-        .contentShape(Rectangle())
-        .gesture(spin(radius: rx))
-        .sensoryFeedback(.selection, trigger: front)
     }
 
-    private func open(_ k: ThemeKind) {
-        inertia?.cancel()
-        path.append(k)
+    private func actionFace(_ title: String, _ icon: String) -> some View {
+        VStack(spacing: 6) {
+            MachinedButtonFace(icon: icon, size: 48)
+            Text(title).luxLabel()
+        }
     }
 
-    private func spin(radius: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 8)
-            .onChanged { g in
-                inertia?.cancel()
-                if dragStartRot == nil {
-                    dragStartRot = rot
-                    lastDragX = g.location.x
-                    lastDragTime = Date()
-                    velocity = 0
-                }
-                let now = Date()
-                let dt: Double = max(now.timeIntervalSince(lastDragTime), 1.0 / 240)
-                let dx: Double = Double(g.location.x - lastDragX)
-                let instant: Double = -dx / Double(radius) / dt
-                velocity = velocity * 0.6 + instant * 0.4
-                lastDragX = g.location.x
-                lastDragTime = now
-                rot = (dragStartRot ?? rot) - Double(g.translation.width) / Double(radius)
-                updateFront()
-            }
-            .onEnded { _ in
-                dragStartRot = nil
-                let v0 = velocity
-                inertia = Task { @MainActor in
-                    var v = v0
-                    while abs(v) > 0.4 && !Task.isCancelled {
-                        try? await Task.sleep(nanoseconds: 8_333_333)
-                        rot += v / 120
-                        v *= 0.955
-                        updateFront()
-                    }
-                    guard !Task.isCancelled else { return }
-                    // settle on the nearest theme
-                    let target: Double = (rot / step).rounded() * step
-                    withAnimation(.spring(response: 0.55, dampingFraction: 0.78)) { rot = target }
-                    updateFront()
-                }
-            }
-    }
+}
 
-    private func updateFront() {
-        let n = bodies.count
-        let idx = Int((-rot / step).rounded())
-        let f = ((idx % n) + n) % n
-        if f != front { front = f }
-    }
+/// The plate under the astrolabe: name and live value of the body under the index
+struct AstroPlate: View {
+    let selected: Int
+    let open: (ThemeKind) -> Void
+    @EnvironmentObject var engine: AnalysisEngine
+    @EnvironmentObject var polar: PolarService
+    @EnvironmentObject var tests: TestStore
 
-    // MARK: front plate and actions
+    var body: some View { plate }
 
-    private var frontPlate: some View {
-        let k = bodies[front]
+    private var plate: some View {
+        let k = ThemeKind.orbit[selected]
         return Button { open(k) } label: {
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(k.title).luxLabel()
                     Text(valueText(k).isEmpty ? "—" : valueText(k))
-                        .font(Theme.numerals(34, .thin)).foregroundStyle(Theme.platinum)
+                        .font(Theme.numerals(32, .thin)).foregroundStyle(Theme.platinum)
                         .contentTransition(.numericText())
-                    Text(subtitle(k)).font(.system(size: 12, weight: .light)).foregroundStyle(Theme.chrome.opacity(0.8))
-                        .lineLimit(2)
+                    Text(subtitle(k)).font(.system(size: 12, weight: .light)).foregroundStyle(Theme.chrome.opacity(0.8)).lineLimit(2)
                 }
                 Spacer()
                 Image(systemName: "arrow.up.right").font(.system(size: 14, weight: .light)).foregroundStyle(k.metal.glowLight)
             }
             .tintCard()
-            .environment(\.luxMetal, k.metal)
         }
         .buttonStyle(PressableStyle())
-        .animation(.spring(response: 0.4, dampingFraction: 0.8), value: front)
+        .animation(.easeOut(duration: 0.2), value: selected)
     }
-
-    private var actions: some View {
-        HStack(spacing: 0) {
-            actionButton("Démarrer", "play.fill") { showStart = true }
-            actionButton("Saisir", "square.and.pencil") { showLog = true }
-            NavigationLink { PlannerView().environment(\.luxMetal, ThemeKind.recovery.metal) } label: {
-                actionFace("Viser", "scope")
-            }
-            .buttonStyle(PressableStyle())
-            .frame(maxWidth: .infinity)
-        }
-    }
-
-    private func actionButton(_ title: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { actionFace(title, icon) }
-            .buttonStyle(PressableStyle())
-            .frame(maxWidth: .infinity)
-    }
-
-    private func actionFace(_ title: String, _ icon: String) -> some View {
-        VStack(spacing: 6) {
-            MachinedButtonFace(icon: icon, size: 52)
-            Text(title).luxLabel()
-        }
-    }
-
-    // MARK: values
 
     private func valueText(_ k: ThemeKind) -> String {
         switch k {
@@ -245,7 +133,7 @@ struct OrbitHome: View {
             guard let n = engine.lastNight, n.found else { return "" }
             return Fmt.hours(Double(n.asleepMin) / 60)
         case .effort:
-            return engine.todayLoad?.effort.map { "\(Int($0.rounded()))" } ?? ""
+            return engine.todayLoad?.effort.map { "\(Int($0.rounded())) / 100" } ?? ""
         case .performance:
             return tests.best(.cmj, key: "h").map { String(format: "%.1f cm", $0) } ?? ""
         case .coach:
@@ -257,13 +145,404 @@ struct OrbitHome: View {
 
     private func subtitle(_ k: ThemeKind) -> String {
         switch k {
-        case .heart: return polar.currentHR != nil ? "En direct · le fond bat avec ton cœur" : "FC de repos de la nuit"
-        case .breath: return LiveBody.shared.breathLive ? "En direct · le fond respire avec toi" : "Moyenne des 7 derniers jours"
+        case .heart: return polar.currentHR != nil ? "En direct : la planète bat avec ton cœur" : "FC de repos de la nuit"
+        case .breath: return LiveBody.shared.breathLive ? "En direct : la planète respire avec toi" : "Moyenne des 7 derniers jours"
         case .sleep: return engine.lastNight?.sleepScore.map { "Score de la nuit : \($0)" } ?? "Dernière nuit"
-        case .effort: return "Effort du jour, sur 100"
-        case .performance: return "Meilleur saut CMJ"
+        case .effort: return "Effort du jour"
+        case .performance:
+            if let f = JumpForecast.compute(results: tests.results, charges: engine.chargeMap, lastNight: engine.lastNight) {
+                return String(format: "Record CMJ · prévu aujourd'hui ≈ %.1f cm", f.value)
+            }
+            return "Meilleur saut CMJ"
         case .coach: return "Pose une question sur tout ton historique"
         case .recovery: return "Charge du jour"
+        }
+    }
+}
+
+/// Small coloured dot: state of the belt signal
+struct BeltDot: View {
+    @EnvironmentObject var polar: PolarService
+    var body: some View {
+        Circle().fill(polar.quality.color).frame(width: 9, height: 9)
+            .overlay(Circle().stroke(Color.black.opacity(0.8), lineWidth: 1.5))
+    }
+}
+
+// MARK: - The wheel (kept apart so that turning it redraws nothing else)
+
+struct AstrolabeWheel: View {
+    let diameter: CGFloat
+    @Binding var selected: Int
+    let zoom: Namespace.ID
+    let charge: Double?
+    let open: (ThemeKind) -> Void
+
+    @State private var angle: Double = 0          // degrees, clockwise
+    @State private var lastTouchAngle: Double?
+    @State private var travel: CGFloat = 0
+    @State private var velocity: Double = 0        // degrees per second
+    @State private var lastTime = Date()
+    @State private var inertia: Task<Void, Never>?
+    @State private var mater: UIImage?
+    @State private var rete: UIImage?
+    @State private var sprites: [ThemeKind: UIImage] = [:]
+    @State private var sun: UIImage?
+    @State private var feeling: ThemeKind?
+    @State private var holdTask: Task<Void, Never>?
+
+    private let bodies = ThemeKind.orbit
+    private var r: CGFloat { diameter / 2 }
+    private var socketR: CGFloat { diameter * 0.335 }
+    private var spriteD: CGFloat { diameter * 0.15 }
+
+    var body: some View {
+        ZStack {
+            if let m = mater { Image(uiImage: m).resizable().frame(width: diameter, height: diameter) }
+            // shadow of the wheel on the plate (fixed: the wheel is round, its shadow never changes)
+            Circle().stroke(Color.black.opacity(0.55), lineWidth: diameter * 0.05)
+                .frame(width: socketR * 2 + diameter * 0.02, height: socketR * 2 + diameter * 0.02)
+                .offset(y: 5)
+                .blur(radius: 6)
+            if let rt = rete {
+                Image(uiImage: rt).resizable().frame(width: diameter * 0.86, height: diameter * 0.86)
+                    .rotationEffect(.degrees(angle))
+            }
+            ForEach(Array(bodies.enumerated()), id: \.element) { i, k in
+                let a: Double = (angle + Double(i) * 60) * Double.pi / 180
+                let x: CGFloat = r + socketR * CGFloat(sin(a))
+                let y: CGFloat = r - socketR * CGFloat(cos(a))
+                PlanetSprite(kind: k, image: sprites[k], size: spriteD, active: i == selected || feeling == k)
+                    .matchedTransitionSource(id: k, in: zoom)
+                    .position(x: x, y: y)
+            }
+            // the Sun: your charge
+            ZStack {
+                if let s = sun { Image(uiImage: s).resizable().frame(width: diameter * 0.42, height: diameter * 0.42) }
+                VStack(spacing: 0) {
+                    Text(charge.map { "\(Int($0.rounded()))" } ?? "—")
+                        .font(Theme.numerals(diameter * 0.085, .light)).foregroundStyle(Color(red: 0.25, green: 0.16, blue: 0.04))
+                    Text("CHARGE").font(.system(size: 8, weight: .semibold)).tracking(2).foregroundStyle(Color(red: 0.3, green: 0.2, blue: 0.06))
+                }
+            }
+            .matchedTransitionSource(id: ThemeKind.recovery, in: zoom)
+            .position(x: r, y: r)
+            // golden index at the top
+            IndexPointer().frame(width: 22, height: 30).position(x: r, y: diameter * 0.075)
+        }
+        .frame(width: diameter, height: diameter)
+        .contentShape(Circle())
+        .gesture(turn)
+        .sensoryFeedback(.selection, trigger: selected)
+        .onAppear(perform: prepare)
+    }
+
+    private func prepare() {
+        guard mater == nil else { return }
+        let d = diameter
+        mater = CelestialArt.image("mater-\(Int(d))", size: CGSize(width: d, height: d)) { AstrolabeMater() }
+        rete = CelestialArt.image("rete-\(Int(d))", size: CGSize(width: d * 0.86, height: d * 0.86)) { AstrolabeRete() }
+        var sp: [ThemeKind: UIImage] = [:]
+        for k in bodies { sp[k] = CelestialArt.body(k, diameter: spriteD) }
+        sprites = sp
+        sun = CelestialArt.body(.recovery, diameter: d * 0.42 / 1.9)
+    }
+
+    // MARK: turning
+
+    private func touchAngle(_ p: CGPoint) -> Double {
+        atan2(Double(p.x - r), Double(r - p.y)) * 180 / Double.pi
+    }
+
+    private var turn: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { g in
+                inertia?.cancel()
+                let a = touchAngle(g.location)
+                let dist = hypot(g.location.x - r, g.location.y - r)
+                if let last = lastTouchAngle {
+                    var delta = a - last
+                    if delta > 180 { delta -= 360 }
+                    if delta < -180 { delta += 360 }
+                    // near the centre the angle jumps: ignore those touches
+                    if dist > diameter * 0.12 {
+                        angle += delta
+                        let now = Date()
+                        let dt: Double = max(now.timeIntervalSince(lastTime), 1.0 / 240)
+                        velocity = velocity * 0.5 + (delta / dt) * 0.5
+                        lastTime = now
+                        updateSelected()
+                    }
+                } else {
+                    travel = 0
+                    velocity = 0
+                    lastTime = Date()
+                    // holding the Heart or Breath body lets you feel it
+                    if let k = bodyHit(g.location), k == .heart || k == .breath {
+                        holdTask = Task { @MainActor in
+                            try? await Task.sleep(nanoseconds: 400_000_000)
+                            guard !Task.isCancelled, travel < 8, lastTouchAngle != nil else { return }
+                            feeling = k
+                            BodyHaptics.shared.start(k == .heart ? .heart : .breath)
+                        }
+                    }
+                }
+                travel = max(travel, hypot(g.translation.width, g.translation.height))
+                if travel >= 8 { holdTask?.cancel() }
+                lastTouchAngle = a
+            }
+            .onEnded { g in
+                lastTouchAngle = nil
+                holdTask?.cancel()
+                if feeling != nil {
+                    feeling = nil
+                    BodyHaptics.shared.stop()
+                    return
+                }
+                if travel < 8 {
+                    tap(at: g.location)
+                    return
+                }
+                let v0 = velocity
+                inertia = Task { @MainActor in
+                    var v = v0
+                    while abs(v) > 25 && !Task.isCancelled {
+                        try? await Task.sleep(nanoseconds: 8_333_333)
+                        angle += v / 120
+                        v *= 0.95
+                        updateSelected()
+                    }
+                    guard !Task.isCancelled else { return }
+                    let target = (angle / 60).rounded() * 60
+                    withAnimation(.spring(response: 0.5, dampingFraction: 0.72)) { angle = target }
+                    updateSelected()
+                }
+            }
+    }
+
+    private func updateSelected() {
+        var best = 0
+        var bestD = 999.0
+        for i in 0..<bodies.count {
+            var a = (angle + Double(i) * 60).truncatingRemainder(dividingBy: 360)
+            if a > 180 { a -= 360 }
+            if a < -180 { a += 360 }
+            if abs(a) < bestD { bestD = abs(a); best = i }
+        }
+        if best != selected { selected = best }
+    }
+
+    private func bodyHit(_ p: CGPoint) -> ThemeKind? {
+        for (i, k) in bodies.enumerated() {
+            let a: Double = (angle + Double(i) * 60) * Double.pi / 180
+            let x: CGFloat = r + socketR * CGFloat(sin(a))
+            let y: CGFloat = r - socketR * CGFloat(cos(a))
+            if hypot(p.x - x, p.y - y) < spriteD * 0.75 { return k }
+        }
+        return nil
+    }
+
+    private func tap(at p: CGPoint) {
+        if hypot(p.x - r, p.y - r) < diameter * 0.13 { open(.recovery); return }
+        for (i, k) in bodies.enumerated() {
+            let a: Double = (angle + Double(i) * 60) * Double.pi / 180
+            let x: CGFloat = r + socketR * CGFloat(sin(a))
+            let y: CGFloat = r - socketR * CGFloat(cos(a))
+            if hypot(p.x - x, p.y - y) < spriteD * 0.75 {
+                // bring it under the index, then dive in
+                var target = -Double(i) * 60
+                while target - angle > 180 { target -= 360 }
+                while target - angle < -180 { target += 360 }
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { angle = target }
+                updateSelected()
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 300_000_000)
+                    open(k)
+                }
+                return
+            }
+        }
+    }
+}
+
+/// A theme's celestial body on the wheel. Heart beats and Breath breathes, live.
+struct PlanetSprite: View {
+    let kind: ThemeKind
+    let image: UIImage?
+    let size: CGFloat
+    var active = false
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(kind.metal.glowLight.opacity(active ? 0.9 : 0), lineWidth: 1.2)
+                .frame(width: size * 1.25, height: size * 1.25)
+                .shadow(color: kind.metal.glow.opacity(active ? 0.9 : 0), radius: 6)
+            if kind == .heart || kind == .breath {
+                TimelineView(.animation(minimumInterval: 1 / 60)) { ctx in
+                    planet.scaleEffect(scale(ctx.date))
+                }
+            } else {
+                planet
+            }
+        }
+        .frame(width: size * 1.4, height: size * 1.4)
+        .animation(.easeOut(duration: 0.2), value: active)
+    }
+
+    private var planet: some View {
+        Group {
+            if let img = image { Image(uiImage: img).resizable().frame(width: size * 1.9, height: size * 1.9) }
+        }
+    }
+
+    private func scale(_ date: Date) -> CGFloat {
+        if kind == .heart { return 1 + 0.1 * CGFloat(LiveBody.shared.pulse(at: date)) }
+        return 1 + 0.08 * CGFloat(LiveBody.shared.breath(at: date))
+    }
+}
+
+/// Golden index (the "alidade" pointer) at the top of the plate
+struct IndexPointer: View {
+    var body: some View {
+        ZStack {
+            Path { p in
+                p.move(to: CGPoint(x: 0, y: 0)); p.addLine(to: CGPoint(x: 22, y: 0)); p.addLine(to: CGPoint(x: 11, y: 26)); p.closeSubpath()
+            }
+            .fill(LinearGradient(colors: [Theme.goldLight, Theme.gold, Theme.goldDeep], startPoint: .leading, endPoint: .trailing))
+            Path { p in p.move(to: CGPoint(x: 11, y: 2)); p.addLine(to: CGPoint(x: 11, y: 24)) }
+                .stroke(Color.white.opacity(0.7), lineWidth: 0.6)
+        }
+        .shadow(color: Theme.gold.opacity(0.8), radius: 5)
+        .shadow(color: .black.opacity(0.7), radius: 2, y: 2)
+    }
+}
+
+/// The fixed outer plate: bevelled champagne rim, engraved hour scale, a lacquered sky with constellations
+struct AstrolabeMater: View {
+    var body: some View {
+        Canvas { ctx, s in
+            let c = CGPoint(x: s.width / 2, y: s.height / 2)
+            let R: CGFloat = s.width / 2
+            func circle(_ rr: CGFloat) -> Path { Path(ellipseIn: CGRect(x: c.x - rr, y: c.y - rr, width: 2 * rr, height: 2 * rr)) }
+            let gold = Theme.gold, light = Theme.goldLight, deep = Theme.goldDeep
+
+            // rim: thick bevelled metal, lit from the top left
+            let rimW: CGFloat = R * 0.13
+            ctx.stroke(circle(R - rimW / 2 - 1), with: .linearGradient(Gradient(colors: [light, gold, deep, Color(red: 0.25, green: 0.2, blue: 0.13), gold]),
+                                                                        startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: s.width, y: s.height)), lineWidth: rimW)
+            ctx.stroke(circle(R - 1.5), with: .linearGradient(Gradient(colors: [Color.white.opacity(0.9), .clear, Color.black.opacity(0.6)]),
+                                                              startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: s.width, y: s.height)), lineWidth: 1.2)
+            ctx.stroke(circle(R - rimW), with: .linearGradient(Gradient(colors: [Color.black.opacity(0.8), .clear, Color.white.opacity(0.5)]),
+                                                               startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: s.width, y: s.height)), lineWidth: 1.4)
+            // engraved hour scale on the rim
+            for i in 0..<120 {
+                let a: Double = Double(i) * 3 * Double.pi / 180
+                let major = i % 10 == 0
+                let r1: CGFloat = R - rimW * 0.18
+                let r2: CGFloat = major ? R - rimW * 0.62 : R - rimW * 0.38
+                var tick = Path()
+                tick.move(to: CGPoint(x: c.x + r1 * CGFloat(sin(a)), y: c.y - r1 * CGFloat(cos(a))))
+                tick.addLine(to: CGPoint(x: c.x + r2 * CGFloat(sin(a)), y: c.y - r2 * CGFloat(cos(a))))
+                ctx.stroke(tick, with: .color(Color(red: 0.2, green: 0.14, blue: 0.06).opacity(0.85)), lineWidth: major ? 1.3 : 0.6)
+            }
+            let numerals = ["XII", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI"]
+            for (i, n) in numerals.enumerated() {
+                let a: Double = Double(i) * 30 * Double.pi / 180 + 15 * Double.pi / 180
+                let rr: CGFloat = R - rimW * 0.55
+                var g = ctx
+                g.translateBy(x: c.x + rr * CGFloat(sin(a)), y: c.y - rr * CGFloat(cos(a)))
+                g.rotate(by: .radians(a))
+                g.draw(Text(n).font(.system(size: rimW * 0.36, weight: .semibold, design: .serif))
+                        .foregroundColor(Color(red: 0.22, green: 0.15, blue: 0.06)), at: .zero)
+            }
+
+            // lacquered sky
+            let skyR: CGFloat = R - rimW
+            ctx.fill(circle(skyR), with: .radialGradient(Gradient(colors: [Color(red: 0.07, green: 0.07, blue: 0.1), Color(red: 0.015, green: 0.015, blue: 0.025)]),
+                                                         center: CGPoint(x: c.x - R * 0.2, y: c.y - R * 0.25), startRadius: 0, endRadius: skyR * 1.2))
+            // tropics and equator, engraved in silver
+            for k in [0.93, 0.62, 0.36] as [CGFloat] {
+                ctx.stroke(circle(skyR * k), with: .color(Theme.silver.opacity(0.22)), lineWidth: 0.6)
+            }
+            // twelve houses
+            for i in 0..<12 {
+                let a: Double = Double(i) * 30 * Double.pi / 180
+                var line = Path()
+                line.move(to: CGPoint(x: c.x + skyR * 0.36 * CGFloat(sin(a)), y: c.y - skyR * 0.36 * CGFloat(cos(a))))
+                line.addLine(to: CGPoint(x: c.x + skyR * CGFloat(sin(a)), y: c.y - skyR * CGFloat(cos(a))))
+                ctx.stroke(line, with: .color(gold.opacity(0.28)), lineWidth: 0.6)
+            }
+            // invented constellations in each house
+            var rng = SeededRandom(seed: 77)
+            for i in 0..<12 {
+                let base: Double = (Double(i) * 30 + 15) * Double.pi / 180
+                var pts: [CGPoint] = []
+                for _ in 0..<5 {
+                    let a: Double = base + Double(rng.next() - 0.5) * 0.4
+                    let rr: CGFloat = skyR * (0.45 + rng.next() * 0.45)
+                    pts.append(CGPoint(x: c.x + rr * CGFloat(sin(a)), y: c.y - rr * CGFloat(cos(a))))
+                }
+                var lines = Path()
+                lines.move(to: pts[0])
+                for p in pts.dropFirst() { lines.addLine(to: p) }
+                ctx.stroke(lines, with: .color(Theme.silver.opacity(0.25)), lineWidth: 0.5)
+                for p in pts {
+                    let sr: CGFloat = 0.8 + rng.next() * 1.4
+                    ctx.fill(Path(ellipseIn: CGRect(x: p.x - sr, y: p.y - sr, width: 2 * sr, height: 2 * sr)), with: .color(light.opacity(0.85)))
+                }
+            }
+            // inner shadow of the sky under the rim (depth)
+            ctx.stroke(circle(skyR - 4), with: .color(Color.black.opacity(0.6)), lineWidth: 8)
+        }
+    }
+}
+
+/// The turning wheel: a golden ring with six bezels, filigree and star pointers
+struct AstrolabeRete: View {
+    var body: some View {
+        Canvas { ctx, s in
+            let c = CGPoint(x: s.width / 2, y: s.height / 2)
+            let R: CGFloat = s.width / 2
+            func circle(_ rr: CGFloat) -> Path { Path(ellipseIn: CGRect(x: c.x - rr, y: c.y - rr, width: 2 * rr, height: 2 * rr)) }
+            let shade = GraphicsContext.Shading.linearGradient(Gradient(colors: [Theme.goldLight, Theme.gold, Theme.goldDeep]),
+                                                               startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: s.width, y: s.height))
+            let ringR: CGFloat = s.width * 0.335 / 0.86      // same radius as the bodies on the wheel
+            // main ring, double edged for relief
+            ctx.stroke(circle(ringR), with: shade, lineWidth: R * 0.035)
+            ctx.stroke(circle(ringR + R * 0.018), with: .color(Color.white.opacity(0.45)), lineWidth: 0.6)
+            ctx.stroke(circle(ringR - R * 0.018), with: .color(Color.black.opacity(0.55)), lineWidth: 0.8)
+            // inner ring around the Sun
+            ctx.stroke(circle(R * 0.3), with: shade, lineWidth: R * 0.02)
+            for i in 0..<6 {
+                let a: Double = Double(i) * 60 * Double.pi / 180
+                let mid: Double = a + 30 * Double.pi / 180
+                // spokes in filigree: curved arms from the inner ring to the next socket
+                var arm = Path()
+                let p0 = CGPoint(x: c.x + R * 0.3 * CGFloat(sin(a)), y: c.y - R * 0.3 * CGFloat(cos(a)))
+                let p1 = CGPoint(x: c.x + ringR * CGFloat(sin(a + 60 * Double.pi / 180)), y: c.y - ringR * CGFloat(cos(a + 60 * Double.pi / 180)))
+                let ctrl = CGPoint(x: c.x + R * 0.62 * CGFloat(sin(a + 10 * Double.pi / 180)), y: c.y - R * 0.62 * CGFloat(cos(a + 10 * Double.pi / 180)))
+                arm.move(to: p0)
+                arm.addQuadCurve(to: p1, control: ctrl)
+                ctx.stroke(arm, with: shade, lineWidth: 1.4)
+                // star pointer (flame) between two sockets, pointing outward
+                let tipR: CGFloat = R * 0.97
+                let baseR: CGFloat = ringR + R * 0.02
+                var flame = Path()
+                flame.move(to: CGPoint(x: c.x + tipR * CGFloat(sin(mid)), y: c.y - tipR * CGFloat(cos(mid))))
+                flame.addLine(to: CGPoint(x: c.x + baseR * CGFloat(sin(mid - 0.06)), y: c.y - baseR * CGFloat(cos(mid - 0.06))))
+                flame.addLine(to: CGPoint(x: c.x + baseR * CGFloat(sin(mid + 0.06)), y: c.y - baseR * CGFloat(cos(mid + 0.06))))
+                flame.closeSubpath()
+                ctx.fill(flame, with: shade)
+                ctx.stroke(flame, with: .color(Color.black.opacity(0.4)), lineWidth: 0.5)
+                // bezel of the socket
+                let sx: CGFloat = c.x + ringR * CGFloat(sin(a)), sy: CGFloat = c.y - ringR * CGFloat(cos(a))
+                let br: CGFloat = R * 0.2
+                let bez = Path(ellipseIn: CGRect(x: sx - br, y: sy - br, width: 2 * br, height: 2 * br))
+                ctx.fill(bez, with: .color(Color.black.opacity(0.55)))
+                ctx.stroke(bez, with: shade, lineWidth: R * 0.03)
+                ctx.stroke(Path(ellipseIn: CGRect(x: sx - br - R * 0.016, y: sy - br - R * 0.016, width: 2 * (br + R * 0.016), height: 2 * (br + R * 0.016))),
+                           with: .color(Color.white.opacity(0.35)), lineWidth: 0.6)
+            }
         }
     }
 }
@@ -281,73 +560,6 @@ struct MachinedButtonFace: View {
                 .overlay(Circle().stroke(metal.rim, lineWidth: 0.6))
                 .shadow(color: .black.opacity(0.6), radius: 5, y: 3)
             Image(systemName: icon).font(.system(size: size * 0.36, weight: .regular)).foregroundStyle(metal.ink)
-        }
-    }
-}
-
-/// One theme of the orbit: a metal sphere in its own colour. Heart beats, breath swells, live.
-struct OrbitBody: View {
-    let kind: ThemeKind
-    let value: String
-    var size: CGFloat = 74
-    @Environment(\.luxMetal) private var metal
-
-    var body: some View {
-        VStack(spacing: 6) {
-            if kind == .heart || kind == .breath {
-                TimelineView(.animation(minimumInterval: 1 / 60)) { ctx in
-                    sphere.scaleEffect(liveScale(ctx.date))
-                }
-            } else {
-                sphere
-            }
-            Text(kind.title).font(.system(size: 11, weight: .medium)).tracking(1.5).textCase(.uppercase)
-                .foregroundStyle(metal.glowLight)
-                .shadow(color: .black, radius: 3)
-        }
-    }
-
-    private func liveScale(_ date: Date) -> CGFloat {
-        if kind == .heart { return 1 + 0.09 * CGFloat(LiveBody.shared.pulse(at: date)) }
-        return 1 + 0.07 * CGFloat(LiveBody.shared.breath(at: date))
-    }
-
-    private var sphere: some View {
-        ZStack {
-            Circle().fill(metal.glow.opacity(0.35)).frame(width: size * 1.25, height: size * 1.25).blur(radius: 14)
-            Circle()
-                .fill(RadialGradient(colors: [metal.light, metal.base, metal.dark, Color.black],
-                                     center: UnitPoint(x: 0.34, y: 0.28), startRadius: 1, endRadius: size * 0.75))
-            // brushed rings, like a machined bead
-            MachinedDisc().opacity(0.25).blendMode(.overlay)
-            Ellipse().fill(LinearGradient(colors: [Color.white.opacity(0.55), .clear], startPoint: .top, endPoint: .bottom))
-                .frame(width: size * 0.55, height: size * 0.3)
-                .offset(x: -size * 0.08, y: -size * 0.26)
-            Circle().stroke(metal.rim, lineWidth: 0.8)
-            VStack(spacing: 1) {
-                Image(systemName: kind.icon).font(.system(size: size * 0.24, weight: .light))
-                if !value.isEmpty {
-                    Text(value).font(.system(size: size * 0.13, weight: .regular).monospacedDigit())
-                        .lineLimit(1).minimumScaleFactor(0.6)
-                }
-            }
-            .foregroundStyle(metal.ink)
-            .padding(.horizontal, 6)
-        }
-        .frame(width: size, height: size)
-        .shadow(color: .black.opacity(0.7), radius: 12, y: 8)
-    }
-}
-
-/// The core of the orbit: today's charge on a watch dial
-struct CoreDial: View {
-    @EnvironmentObject var engine: AnalysisEngine
-    var body: some View {
-        let c = engine.todayCharge
-        VStack(spacing: 6) {
-            LiquidOrb(value: c?.score, color: Theme.gold, size: 150)
-                .environment(\.luxMetal, ThemeKind.recovery.metal)
-            Text(c?.score == nil ? "CHARGE · CALIBRAGE" : "CHARGE").luxGoldLabel()
         }
     }
 }

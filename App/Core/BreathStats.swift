@@ -10,7 +10,19 @@ struct BreathDay: Codable {
     var restSum = 0.0, restN = 0
     var nightSum = 0.0, nightN = 0
     var actSum = 0.0, actN = 0
-    var v = 1
+    // heart rate in the same situations (bpm)
+    var hrRestSum = 0.0, hrRestN = 0
+    var hrNightSum = 0.0, hrNightN = 0
+    var hrActSum = 0.0, hrActN = 0
+    var v = 2
+
+    var hrRest: Double? { hrRestN >= 10 ? hrRestSum / Double(hrRestN) : nil }
+    var hrNight: Double? { hrNightN >= 30 ? hrNightSum / Double(hrNightN) : nil }
+    var hrActivity: Double? { hrActN >= 5 ? hrActSum / Double(hrActN) : nil }
+    var hrAll: Double? {
+        let n = hrRestN + hrNightN + hrActN
+        return n >= 30 ? (hrRestSum + hrNightSum + hrActSum) / Double(n) : nil
+    }
 
     var rest: Double? { restN >= 5 ? restSum / Double(restN) : nil }
     var night: Double? { nightN >= 10 ? nightSum / Double(nightN) : nil }
@@ -48,13 +60,21 @@ enum BreathSituation: String, CaseIterable, Identifiable {
         case .all: return d.all
         }
     }
+    func heartRate(_ d: BreathDay) -> Double? {
+        switch self {
+        case .rest: return d.hrRest
+        case .night: return d.hrNight
+        case .activity: return d.hrActivity
+        case .all: return d.hrAll
+        }
+    }
 }
 
 final class BreathStore: ObservableObject {
     static let shared = BreathStore()
     @Published private(set) var days: [String: BreathDay] = [:]
     @Published private(set) var computing = false
-    private var url: URL { DataStore.shared.root.appendingPathComponent("respiration.json") }
+    private var url: URL { DataStore.shared.root.appendingPathComponent("respiration-fc.json") }
 
     private init() {
         if let data = try? Data(contentsOf: url), let d = try? JSONDecoder().decode([String: BreathDay].self, from: data) {
@@ -95,13 +115,19 @@ final class BreathStore: ObservableObject {
         var d = BreathDay(key: key)
         let reserve = max(hrMax - rhr, 40)
         for m in minutes {
-            guard let br = m.br else { continue }
             let inNight = nights.contains { m.t >= $0.0 && m.t < $0.1 }
             let ratio = m.hr.map { ($0 - rhr) / reserve } ?? 0
             let act = m.act ?? 0
+            let active = ratio >= 0.4 || act >= Analysis.breathAct
+            if let hr = m.hr, m.validFrac >= 0.5 {
+                if inNight { d.hrNightSum += hr; d.hrNightN += 1 }
+                else if active { d.hrActSum += hr; d.hrActN += 1 }
+                else { d.hrRestSum += hr; d.hrRestN += 1 }
+            }
+            guard let br = m.br else { continue }
             if inNight {
                 d.nightSum += br; d.nightN += 1
-            } else if ratio >= 0.4 || act >= Analysis.breathAct {
+            } else if active {
                 d.actSum += br; d.actN += 1
             } else {
                 d.restSum += br; d.restN += 1
@@ -117,6 +143,18 @@ final class BreathStore: ObservableObject {
         let startKey = DayKey.key(start)
         let vals = days.values.filter { $0.key >= startKey }.compactMap { s.value($0) }
         return vals.isEmpty ? nil : vals.reduce(0, +) / Double(vals.count)
+    }
+
+    /// Mean heart rate over the last `days` days in a situation
+    func heartAverage(_ s: BreathSituation, days n: Int) -> Double? {
+        let cal = Calendar.current
+        let start = cal.date(byAdding: .day, value: -(n - 1), to: cal.startOfDay(for: Date())) ?? Date()
+        let startKey = DayKey.key(start)
+        var sum = 0.0, count = 0
+        for d in days.values where d.key >= startKey {
+            if let v = s.heartRate(d) { sum += v; count += 1 }
+        }
+        return count == 0 ? nil : sum / Double(count)
     }
 
     /// One point per day over the last `days` days

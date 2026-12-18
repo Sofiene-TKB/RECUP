@@ -31,29 +31,43 @@ struct RotaryKnob: View {
             ZStack {
                 // milled bay with a scale engraved around it
                 RecessedWell(shape: Circle()).frame(width: size + 30, height: size + 30)
-                ForEach(0..<41, id: \.self) { i in
-                    let on = Double(i) / 40 <= fraction + 0.0001
-                    Rectangle()
-                        .fill(on ? metal.glowLight : Theme.silver.opacity(0.22))
-                        .frame(width: i % 10 == 0 ? 1.6 : 0.8, height: i % 10 == 0 ? 7 : 4)
-                        .shadow(color: on ? metal.glow.opacity(0.8) : .clear, radius: 2)
-                        .offset(y: -size / 2 - 22)
-                        .rotationEffect(.degrees(-135 + Double(i) * 270 / 40))
+                // engraved scale; the steps already reached glow (one drawing, not 41 views)
+                Canvas { ctx, sz in
+                    let c = CGPoint(x: sz.width / 2, y: sz.height / 2)
+                    let r1: CGFloat = size / 2 + 22
+                    for i in 0...40 {
+                        let on = Double(i) / 40 <= fraction + 0.0001
+                        let major = i % 10 == 0
+                        let a: Double = (-135 + Double(i) * 270 / 40) * Double.pi / 180
+                        let r2: CGFloat = r1 - (major ? 7 : 4)
+                        var t = Path()
+                        t.move(to: CGPoint(x: c.x + r1 * CGFloat(sin(a)), y: c.y - r1 * CGFloat(cos(a))))
+                        t.addLine(to: CGPoint(x: c.x + r2 * CGFloat(sin(a)), y: c.y - r2 * CGFloat(cos(a))))
+                        ctx.stroke(t, with: .color(on ? metal.glowLight : Theme.silver.opacity(0.22)), lineWidth: major ? 1.6 : 0.8)
+                    }
                 }
-                .animation(.easeOut(duration: 0.15), value: fraction)
-                // knurled edge (watch crown)
-                Circle()
-                    .fill(AngularGradient(colors: [Theme.silver, Theme.chromeDark, .white, Theme.chromeDark, Theme.silver], center: .center))
-                    .overlay(
-                        ForEach(0..<72, id: \.self) { i in
-                            Rectangle().fill(Color.black.opacity(0.35)).frame(width: 0.8, height: size * 0.06)
-                                .offset(y: -size / 2 + size * 0.03)
-                                .rotationEffect(.degrees(Double(i) * 5))
+                .frame(width: size + 50, height: size + 50)
+                // fixed shadow under the knob (a turning shadow would be recomputed every frame)
+                Circle().fill(Color.black.opacity(0.7)).frame(width: size, height: size).offset(y: 7).blur(radius: 8)
+                // knurled edge (watch crown), turning with the knob
+                ZStack {
+                    Circle()
+                        .fill(AngularGradient(colors: [metal.light, metal.dark, metal.light, metal.dark, metal.light], center: .center))
+                    Canvas { ctx, sz in
+                        let c = CGPoint(x: sz.width / 2, y: sz.height / 2)
+                        let r1: CGFloat = sz.width / 2
+                        let r2: CGFloat = r1 - size * 0.06
+                        for i in 0..<72 {
+                            let a: Double = Double(i) * 5 * Double.pi / 180
+                            var t = Path()
+                            t.move(to: CGPoint(x: c.x + r1 * CGFloat(sin(a)), y: c.y - r1 * CGFloat(cos(a))))
+                            t.addLine(to: CGPoint(x: c.x + r2 * CGFloat(sin(a)), y: c.y - r2 * CGFloat(cos(a))))
+                            ctx.stroke(t, with: .color(Color.black.opacity(0.35)), lineWidth: 0.8)
                         }
-                    )
-                    .frame(width: size, height: size)
-                    .rotationEffect(.degrees(angle))
-                    .shadow(color: .black.opacity(0.75), radius: 12, y: 9)
+                    }
+                }
+                .frame(width: size, height: size)
+                .rotationEffect(.degrees(angle))
                 // machined top, concentric brushing; the light stays still while the knob turns
                 MachinedDisc(lightAngle: -angle * 0.15)
                     .frame(width: size * 0.86, height: size * 0.86)

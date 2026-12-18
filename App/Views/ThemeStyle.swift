@@ -131,122 +131,12 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Dresses a whole screen in a theme: its metal for every control and its own nebula behind
+    /// Dresses a whole screen in a theme: its metal for every control, its sky and its celestial body behind
     func themed(_ kind: ThemeKind, heart: Bool = false, breath: Bool = false) -> some View {
         self.environment(\.luxMetal, kind.metal)
             .tint(kind.metal.glow)
             .scrollContentBackground(.hidden)
-            .background(NebulaBackground(palette: kind.palette, syncHeart: heart, syncBreath: breath))
+            .background(CelestialBackground(kind: kind, showBody: true, heart: heart, breath: breath).ignoresSafeArea())
     }
 }
 
-// MARK: - Nebula background
-
-/// Deep nebula drifting toward you, computed live on the graphics chip at reduced resolution,
-/// with a sharp star field on top. It follows the tilt of the phone; on the Heart and Breath
-/// themes it throbs with each heartbeat and swells with each breath.
-struct NebulaBackground: View {
-    let palette: NebulaPalette
-    var syncHeart = false
-    var syncBreath = false
-    @State private var visible = true
-
-    var body: some View {
-        GeometryReader { geo in
-            let size = geo.size
-            ZStack {
-                // paused while another screen covers this one: no work for what you can't see
-                TimelineView(.animation(minimumInterval: 1 / 60, paused: !visible)) { ctx in
-                    let date = ctx.date
-                    let t = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2000)
-                    let pulse = syncHeart ? LiveBody.shared.pulse(at: date) : 0
-                    let breath = syncBreath ? LiveBody.shared.breath(at: date) : 0
-                    NebulaLayer(size: size, palette: palette, time: Float(t),
-                                tiltX: Float(TiltMotion.shared.x), tiltY: Float(TiltMotion.shared.y),
-                                pulse: Float(pulse), breath: Float(breath))
-                }
-                StarParallax(size: size)
-            }
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .onAppear { visible = true; TiltMotion.shared.start() }
-        .onDisappear { visible = false; TiltMotion.shared.stop() }
-    }
-}
-
-private struct NebulaLayer: View {
-    let size: CGSize
-    let palette: NebulaPalette
-    let time: Float
-    let tiltX: Float
-    let tiltY: Float
-    let pulse: Float
-    let breath: Float
-
-    var body: some View {
-        // drawn at 40 % of the screen resolution: the nebula is soft, the saving is big
-        let k: CGFloat = 2.5
-        let w: CGFloat = max(1, size.width / k)
-        let h: CGFloat = max(1, size.height / k)
-        let p = palette
-        let shader = ShaderLibrary.nebula(
-            .float2(Float(w), Float(h)),
-            .float(time),
-            .float3(p.deep.x, p.deep.y, p.deep.z),
-            .float3(p.mid.x, p.mid.y, p.mid.z),
-            .float3(p.hot.x, p.hot.y, p.hot.z),
-            .float3(p.alt.x, p.alt.y, p.alt.z),
-            .float2(tiltX, tiltY),
-            .float(pulse),
-            .float(breath),
-            .float(p.glow)
-        )
-        return Rectangle()
-            .fill(Color.black)
-            .frame(width: w, height: h)
-            .colorEffect(shader)
-            .drawingGroup()
-            .scaleEffect(k, anchor: .topLeading)
-            .frame(width: size.width, height: size.height, alignment: .topLeading)
-    }
-}
-
-/// Sharp stars at three depths; only this small view follows the tilt every frame
-private struct StarParallax: View {
-    let size: CGSize
-    @ObservedObject private var tilt = TiltMotion.shared
-
-    var body: some View {
-        let tx: CGFloat = CGFloat(tilt.x)
-        let ty: CGFloat = CGFloat(tilt.y)
-        ZStack {
-            StarField(size: size, seed: 5, count: 90, maxR: 0.7, alpha: 0.55).offset(x: tx * 4, y: ty * 4)
-            StarField(size: size, seed: 9, count: 45, maxR: 1.0, alpha: 0.75).offset(x: tx * 12, y: ty * 12)
-            StarField(size: size, seed: 13, count: 16, maxR: 1.5, alpha: 0.9).offset(x: tx * 26, y: ty * 26)
-        }
-    }
-}
-
-private struct StarField: View, Equatable {
-    let size: CGSize
-    let seed: UInt64
-    let count: Int
-    let maxR: CGFloat
-    let alpha: Double
-
-    var body: some View {
-        Canvas { g, s in
-            var rng = SeededRandom(seed: seed)
-            for _ in 0..<count {
-                let x: CGFloat = rng.next() * (s.width + 60) - 30
-                let y: CGFloat = rng.next() * (s.height + 60) - 30
-                let r: CGFloat = 0.3 + rng.next() * maxR
-                let a: Double = alpha * Double(0.4 + rng.next() * 0.6)
-                g.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)), with: .color(.white.opacity(a)))
-            }
-        }
-        .frame(width: size.width, height: size.height)
-        .drawingGroup()
-    }
-}

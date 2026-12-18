@@ -62,7 +62,7 @@ enum Theme {
 
 /// Matte obsidian with a soft vignette and an almost invisible grain
 struct ObsidianBackground: View {
-    var body: some View { DepthBackground() }
+    var body: some View { CelestialBackground(kind: .recovery, showBody: false).ignoresSafeArea() }
 }
 
 struct SeededRandom {
@@ -86,18 +86,37 @@ struct BrushedMetal: View {
         ZStack {
             LinearGradient(colors: [l.opacity(0.98), b, d.opacity(0.9), b, l.opacity(0.8)],
                            startPoint: .top, endPoint: .bottom)
-            Canvas { ctx, size in
-                var rng = SeededRandom(seed: 3)
-                var y: CGFloat = 0
-                while y < size.height {
-                    let a = 0.04 + rng.next() * 0.08
-                    let dark = rng.next() > 0.5
-                    ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 0.5)),
-                             with: .color(dark ? Color.black.opacity(a) : Color.white.opacity(a)))
-                    y += 0.7 + rng.next() * 1.3
-                }
+            Image(uiImage: MetalTextures.brushed).resizable(resizingMode: .tile)
+        }
+    }
+}
+
+/// Brushing textures, painted once for the whole app and reused by every control (no redraw while scrolling)
+enum MetalTextures {
+    @MainActor static let brushed: UIImage = CelestialArt.image("tex-brushed", size: CGSize(width: 256, height: 128)) {
+        Canvas { ctx, size in
+            var rng = SeededRandom(seed: 3)
+            var y: CGFloat = 0
+            while y < size.height {
+                let a = 0.04 + rng.next() * 0.08
+                let dark = rng.next() > 0.5
+                ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 0.5)),
+                         with: .color(dark ? Color.black.opacity(a) : Color.white.opacity(a)))
+                y += 0.7 + rng.next() * 1.3
             }
-            .drawingGroup()
+        }
+    }
+    @MainActor static let concentric: UIImage = CelestialArt.image("tex-concentric", size: CGSize(width: 160, height: 160)) {
+        Canvas { ctx, size in
+            let c = CGPoint(x: size.width / 2, y: size.height / 2)
+            var r: CGFloat = 1
+            var rng = SeededRandom(seed: 11)
+            while r < size.width / 2 {
+                let a = 0.03 + rng.next() * 0.07
+                ctx.stroke(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)),
+                           with: .color(rng.next() > 0.5 ? Color.black.opacity(a) : Color.white.opacity(a)), lineWidth: 0.5)
+                r += 0.8 + rng.next() * 0.9
+            }
         }
     }
 }
@@ -115,19 +134,7 @@ struct MachinedDisc: View {
         ZStack {
             Circle().fill(AngularGradient(colors: [l, b, d, b, l.opacity(0.95), b, d, b, l],
                                           center: .center, angle: .degrees(lightAngle)))
-            Canvas { ctx, size in
-                let c = CGPoint(x: size.width / 2, y: size.height / 2)
-                var r: CGFloat = 1
-                var rng = SeededRandom(seed: 11)
-                while r < size.width / 2 {
-                    let a = 0.03 + rng.next() * 0.07
-                    ctx.stroke(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)),
-                               with: .color(rng.next() > 0.5 ? Color.black.opacity(a) : Color.white.opacity(a)), lineWidth: 0.5)
-                    r += 0.8 + rng.next() * 0.9
-                }
-            }
-            .drawingGroup()
-            .clipShape(Circle())
+            Image(uiImage: MetalTextures.concentric).resizable().clipShape(Circle())
         }
     }
 }
@@ -150,22 +157,12 @@ struct SmokedGlass: View {
     var radius: CGFloat = 22
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        ZStack {
-            shape.fill(.ultraThinMaterial).opacity(0.35)
-            shape.fill(LinearGradient(colors: [Color(white: 0.13).opacity(0.92), Color(white: 0.055).opacity(0.94)],
-                                      startPoint: .top, endPoint: .bottom))
-            // bevel: light on the top edge
-            shape.stroke(LinearGradient(colors: [Color.white.opacity(0.22), .clear], startPoint: .top, endPoint: .center), lineWidth: 1)
-                .padding(0.5)
-            // inner shadow at the bottom
-            shape.stroke(LinearGradient(colors: [.clear, Color.black.opacity(0.7)], startPoint: .center, endPoint: .bottom), lineWidth: 2)
-                .blur(radius: 1.5)
-                .clipShape(shape)
-            shape.stroke(Theme.hairline, lineWidth: 0.6)
-        }
-        .compositingGroup()
-        .shadow(color: .black.opacity(0.65), radius: 20, x: 0, y: 14)
-        .shadow(color: .black.opacity(0.4), radius: 2, x: 0, y: 1)
+        // no live blur and a single shadow: cheap to scroll, same look on the dark sky
+        shape.fill(LinearGradient(colors: [Color(white: 0.12).opacity(0.88), Color(white: 0.05).opacity(0.9)],
+                                  startPoint: .top, endPoint: .bottom))
+            .overlay(shape.stroke(LinearGradient(colors: [Color.white.opacity(0.24), Color.white.opacity(0.04), Color.black.opacity(0.5)],
+                                                 startPoint: .top, endPoint: .bottom), lineWidth: 0.8))
+            .shadow(color: .black.opacity(0.5), radius: 12, x: 0, y: 8)
     }
 }
 
@@ -173,12 +170,9 @@ struct SmokedGlass: View {
 struct RecessedWell<S: Shape>: View {
     let shape: S
     var body: some View {
-        ZStack {
-            shape.fill(Color.black.opacity(0.55))
-            shape.stroke(LinearGradient(colors: [Color.black.opacity(0.9), .clear], startPoint: .top, endPoint: .bottom), lineWidth: 2.5)
-                .blur(radius: 1.2).clipShape(shape)
-            shape.stroke(LinearGradient(colors: [.clear, Color.white.opacity(0.16)], startPoint: .top, endPoint: .bottom), lineWidth: 0.7)
-        }
+        shape.fill(LinearGradient(colors: [Color.black.opacity(0.85), Color.black.opacity(0.45)], startPoint: .top, endPoint: .bottom))
+            .overlay(shape.stroke(LinearGradient(colors: [Color.black.opacity(0.9), Color.white.opacity(0.16)],
+                                                 startPoint: .top, endPoint: .bottom), lineWidth: 0.8))
     }
 }
 
@@ -342,21 +336,28 @@ struct WatchDial: View {
     var body: some View {
         ZStack {
             MachinedDisc(base: Theme.chrome, dark: Theme.chromeDark, lightAngle: -30)
-            Circle()
-                .fill(RadialGradient(colors: [Color(white: 0.10), Color(white: 0.02)], center: UnitPoint(x: 0.45, y: 0.35),
-                                     startRadius: 1, endRadius: size * 0.5))
-                .padding(size * 0.045)
-                .overlay(Circle().stroke(Color.black.opacity(0.8), lineWidth: 1.5).padding(size * 0.045))
-            ForEach(0..<60, id: \.self) { i in
-                Rectangle()
-                    .fill(i % 5 == 0 ? Theme.silver.opacity(0.85) : Theme.silver.opacity(0.25))
-                    .frame(width: i % 5 == 0 ? 1.4 : 0.6, height: i % 5 == 0 ? size * 0.05 : size * 0.025)
-                    .offset(y: -size * 0.5 + size * 0.075 + (i % 5 == 0 ? size * 0.025 : size * 0.0125))
-                    .rotationEffect(.degrees(Double(i) * 6))
+            Canvas { ctx, s in
+                let c = CGPoint(x: s.width / 2, y: s.height / 2)
+                let inner: CGFloat = s.width / 2 - size * 0.045
+                let face = Path(ellipseIn: CGRect(x: c.x - inner, y: c.y - inner, width: 2 * inner, height: 2 * inner))
+                ctx.fill(face, with: .radialGradient(Gradient(colors: [Color(white: 0.10), Color(white: 0.02)]),
+                                                     center: CGPoint(x: s.width * 0.45, y: s.height * 0.35), startRadius: 1, endRadius: size * 0.5))
+                ctx.stroke(face, with: .color(Color.black.opacity(0.8)), lineWidth: 1.5)
+                for i in 0..<60 {
+                    let a: Double = Double(i) * 6 * Double.pi / 180
+                    let major = i % 5 == 0
+                    let r1: CGFloat = inner - size * 0.03
+                    let r2: CGFloat = r1 - (major ? size * 0.05 : size * 0.025)
+                    var t = Path()
+                    t.move(to: CGPoint(x: c.x + r1 * CGFloat(sin(a)), y: c.y - r1 * CGFloat(cos(a))))
+                    t.addLine(to: CGPoint(x: c.x + r2 * CGFloat(sin(a)), y: c.y - r2 * CGFloat(cos(a))))
+                    ctx.stroke(t, with: .color(Theme.silver.opacity(major ? 0.85 : 0.25)), lineWidth: major ? 1.4 : 0.6)
+                }
             }
         }
         .frame(width: size, height: size)
-        .shadow(color: .black.opacity(0.7), radius: size * 0.08, y: size * 0.05)
+        .compositingGroup()
+        .shadow(color: .black.opacity(0.6), radius: size * 0.06, y: size * 0.04)
     }
 }
 
