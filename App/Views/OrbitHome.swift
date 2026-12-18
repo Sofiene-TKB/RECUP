@@ -245,7 +245,7 @@ struct OrbitHome: View {
             guard let n = engine.lastNight, n.found else { return "" }
             return Fmt.hours(Double(n.asleepMin) / 60)
         case .effort:
-            return engine.todayLoad.map { "\(Int($0.effort.rounded()))" } ?? ""
+            return engine.todayLoad?.effort.map { "\(Int($0.rounded()))" } ?? ""
         case .performance:
             return tests.best(.cmj, key: "h").map { String(format: "%.1f cm", $0) } ?? ""
         case .coach:
