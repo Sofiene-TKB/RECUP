@@ -312,6 +312,7 @@ struct AimProgressList: View {
             ForEach(AimKind.allCases) { k in
                 if let t = store.target(k) {
                     let now = progressValue(k)
+                    let ratio: Double = min(1, (now ?? 0) / max(t, 0.001))
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Image(systemName: k.icon).font(.system(size: 12)).foregroundStyle(Theme.gold)
@@ -324,7 +325,7 @@ struct AimProgressList: View {
                             ZStack(alignment: .leading) {
                                 RecessedWell(shape: Capsule())
                                 Capsule().fill(Theme.goldGradient)
-                                    .frame(width: max(3, g.size.width * CGFloat(min(1, now.map { $0 / max(t, 0.001) } ?? 0))))
+                                    .frame(width: max(3, g.size.width * CGFloat(ratio)))
                                     .shadow(color: Theme.gold.opacity(0.6), radius: 4)
                                     .padding(2)
                             }

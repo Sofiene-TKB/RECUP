@@ -206,8 +206,10 @@ struct TargetGauge: View {
                     break
                 }
                 // constant climb, slowing softly over the last few percent
-                let speed = climbRate * min(1, 0.25 + abs(gap) * 6)
-                fill += (gap > 0 ? 1 : -1) * min(abs(gap), speed * dt)
+                let ease: Double = min(1, 0.25 + abs(gap) * 6)
+                let speed: Double = climbRate * ease
+                let stepSize: Double = min(abs(gap), speed * dt)
+                fill += gap > 0 ? stepSize : -stepSize
                 let tick = Int((fill * 50).rounded(.down))
                 if tick != lastTick {
                     if tick % 5 == 0 { firm.impactOccurred(intensity: 0.75) } else { light.impactOccurred(intensity: 0.45) }
