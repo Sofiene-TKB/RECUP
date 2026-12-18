@@ -63,7 +63,7 @@ final class PolarService: ObservableObject {
     @Published var bluetoothOn = true
     @Published var lastError: String?
 
-    let api: PolarBleApi
+    var api: PolarBleApi
     private let store = DataStore.shared
     private let guardian = SignalGuard.shared
     private let aggregator = MinuteAggregator()
