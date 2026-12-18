@@ -1,0 +1,28 @@
+name: Recup
+options:
+  bundleIdPrefix: fr.recup
+  deploymentTarget:
+    iOS: '26.0'
+settings:
+  SWIFT_VERSION: '5.0'
+  TARGETED_DEVICE_FAMILY: '1'
+packages:
+  PolarBleSdk:
+    url: https://github.com/polarofficial/polar-ble-sdk.git
+    exactVersion: 9.1.0
+targets:
+  Recup:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+    dependencies:
+      - package: PolarBleSdk
+    settings:
+      INFOPLIST_FILE: App/Info.plist
+      PRODUCT_BUNDLE_IDENTIFIER: fr.recup.app
+      PRODUCT_NAME: Recup
+      ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+      CODE_SIGN_STYLE: Automatic
+      ENABLE_USER_SCRIPT_SANDBOXING: false
+      SWIFT_STRICT_CONCURRENCY: minimal
