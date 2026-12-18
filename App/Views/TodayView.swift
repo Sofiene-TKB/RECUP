@@ -83,7 +83,8 @@ struct TodayView: View {
                     }
                     .padding(.horizontal)
 
-                    OrbsCard().padding(.horizontal)
+                    OrbsCard().floating(1.3).padding(.horizontal)
+                    AimCard().floating(0.8).padding(.horizontal)
 
                     if let exp = Provisioning.expiration, exp.timeIntervalSinceNow < 3 * 86400 {
                         ExpiryBanner(date: exp).padding(.horizontal)

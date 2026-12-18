@@ -62,24 +62,7 @@ enum Theme {
 
 /// Matte obsidian with a soft vignette and an almost invisible grain
 struct ObsidianBackground: View {
-    var body: some View {
-        ZStack {
-            Theme.obsidian
-            RadialGradient(colors: [Color.white.opacity(0.045), .clear], center: UnitPoint(x: 0.5, y: -0.1), startRadius: 0, endRadius: 520)
-            Canvas { ctx, size in
-                var rng = SeededRandom(seed: 7)
-                let n = Int(size.width * size.height / 90)
-                for _ in 0..<n {
-                    let x = rng.next() * size.width, y = rng.next() * size.height
-                    let a = 0.025 + rng.next() * 0.035
-                    ctx.fill(Path(CGRect(x: x, y: y, width: 0.8, height: 0.8)), with: .color(.white.opacity(a)))
-                }
-            }
-            .drawingGroup()
-            LinearGradient(colors: [.clear, Color.black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
-        }
-        .ignoresSafeArea()
-    }
+    var body: some View { DepthBackground() }
 }
 
 struct SeededRandom {
