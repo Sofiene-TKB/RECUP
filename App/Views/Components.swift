@@ -1,0 +1,103 @@
+import SwiftUI
+
+struct Card<Content: View>: View {
+    let title: String
+    let icon: String
+    let content: Content
+
+    init(_ title: String, icon: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.icon = icon
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(title, systemImage: icon)
+                .font(.headline)
+            content
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .background(RoundedRectangle(cornerRadius: 16).fill(Color(.secondarySystemBackground)))
+    }
+}
+
+struct ScoreRing: View {
+    let score: Int
+    let color: Color
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(color.opacity(0.2), lineWidth: 10)
+            Circle()
+                .trim(from: 0, to: CGFloat(score) / 100)
+                .stroke(color, style: StrokeStyle(lineWidth: 10, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            Text("\(score)")
+                .font(.system(size: 28, weight: .bold, design: .rounded))
+        }
+        .frame(width: 84, height: 84)
+    }
+}
+
+struct StatRow: View {
+    let label: String
+    let value: String
+    var detail: String? = nil
+
+    var body: some View {
+        HStack {
+            Text(label).foregroundColor(.secondary)
+            Spacer()
+            Text(value).fontWeight(.semibold)
+            if let d = detail {
+                Text(d).font(.caption).foregroundColor(.secondary)
+            }
+        }
+        .font(.subheadline)
+    }
+}
+
+struct TrendSymbol: View {
+    let value: Int   // -1, 0, +1
+
+    var body: some View {
+        switch value {
+        case 1: Image(systemName: "arrow.up.circle.fill").foregroundColor(.green)
+        case -1: Image(systemName: "arrow.down.circle.fill").foregroundColor(.orange)
+        default: Image(systemName: "minus.circle.fill").foregroundColor(.gray)
+        }
+    }
+}
+
+enum Fmt {
+    static func hours(_ h: Double) -> String {
+        let total = Int((h * 60).rounded())
+        return "\(total / 60) h \(String(format: "%02d", total % 60))"
+    }
+    static func time(_ d: Date) -> String {
+        d.formatted(date: .omitted, time: .shortened)
+    }
+    static func day(_ d: Date) -> String {
+        d.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+    }
+    static func signed(_ v: Double, unit: String, digits: Int = 0) -> String {
+        let s = String(format: "%.\(digits)f", v)
+        return (v >= 0 ? "+" : "") + s + unit
+    }
+}
+
+func readinessColor(_ score: Int) -> Color {
+    if score >= 65 { return .green }
+    if score >= 30 { return .blue }
+    return .orange
+}
+
+func resilienceColor(_ label: String) -> Color {
+    switch label {
+    case "Optimal": return .green
+    case "Faible": return .orange
+    default: return .blue
+    }
+}

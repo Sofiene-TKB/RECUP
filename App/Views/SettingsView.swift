@@ -1,0 +1,149 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct SettingsView: View {
+    @EnvironmentObject var polar: PolarService
+    @EnvironmentObject var engine: AnalysisEngine
+
+    @AppStorage("accEnabled") private var accEnabled = true
+    @AppStorage("monitoring") private var monitoring = true
+    @AppStorage("lostDelay") private var lostDelay: Double = 60
+    @AppStorage("stressAlerts") private var stressAlerts = true
+    @AppStorage("age") private var age = 25
+    @AppStorage("sex") private var sex = "m"
+    @AppStorage("hrMaxManualOn") private var hrMaxManualOn = false
+    @AppStorage("hrMaxManual") private var hrMaxManual = 190
+    @AppStorage("sleepTarget") private var sleepTarget: Double = 8
+    @AppStorage("lastBackup") private var lastBackup: Double = 0
+    @AppStorage("massKg") private var massKg: Double = 70
+    @AppStorage("heightCm") private var heightCm: Double = 178
+    @AppStorage("legCm") private var legCm: Double = 100
+    @AppStorage("squatCm") private var squatCm: Double = 58
+
+    @State private var pickFolder = false
+    @State private var backupMessage: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    StatRow(label: "Ceinture", value: polar.deviceName.isEmpty ? "Aucune" : polar.deviceName)
+                    StatRow(label: "État", value: polar.state.text)
+                    if polar.accActive { StatRow(label: "Accéléromètre", value: "Actif") }
+                    Button(polar.searching ? "Recherche en cours…" : "Rechercher une ceinture") {
+                        polar.startSearch()
+                    }
+                    .disabled(polar.searching)
+                    ForEach(polar.found) { d in
+                        Button {
+                            polar.choose(d)
+                        } label: {
+                            HStack {
+                                Text(d.name)
+                                Spacer()
+                                Text("\(d.rssi) dBm").font(.caption).foregroundColor(.secondary)
+                            }
+                        }
+                    }
+                    Toggle("Accéléromètre (sommeil, posture, activité)", isOn: $accEnabled)
+                        .onChange(of: accEnabled) { on in polar.setAcc(on) }
+                    if !polar.deviceName.isEmpty {
+                        Button("Oublier cette ceinture", role: .destructive) { polar.forget() }
+                    }
+                    if let e = polar.lastError {
+                        Text(e).font(.caption).foregroundColor(.red)
+                    }
+                } header: {
+                    Text("Polar H10")
+                } footer: {
+                    Text("Mouille les électrodes de la sangle, mets-la, puis lance la recherche. La ceinture se reconnecte ensuite toute seule.")
+                }
+
+                Section {
+                    Toggle("Alertes de coupure de signal", isOn: $monitoring)
+                        .onChange(of: monitoring) { on in if !on { SignalGuard.shared.stopAll() } }
+                    Stepper("Alerte après \(Int(lostDelay)) s sans signal", value: $lostDelay, in: 30...300, step: 30)
+                    Toggle("Alertes « réponse du corps »", isOn: $stressAlerts)
+                    Button("Tester une notification") { SignalGuard.shared.test() }
+                } header: {
+                    Text("Surveillance")
+                } footer: {
+                    Text("Pour être réveillé la nuit : Réglages iPhone › Concentration › Sommeil › Apps autorisées › ajoute Récup. Si l'app est fermée ou la ceinture déconnectée, une alerte arrive après 5 minutes.")
+                }
+
+                Section {
+                    Stepper("Âge : \(age) ans", value: $age, in: 12...90)
+                    Picker("Sexe", selection: $sex) {
+                        Text("Homme").tag("m")
+                        Text("Femme").tag("f")
+                    }
+                    Toggle("FC max mesurée", isOn: $hrMaxManualOn)
+                    if hrMaxManualOn {
+                        Stepper("FC max : \(hrMaxManual) bpm", value: $hrMaxManual, in: 150...230)
+                    } else {
+                        StatRow(label: "FC max estimée", value: "\(Int(Prefs.hrMax)) bpm")
+                    }
+                    Stepper("Objectif de sommeil : \(Fmt.hours(sleepTarget))", value: $sleepTarget, in: 6...10, step: 0.5)
+                } header: {
+                    Text("Profil")
+                } footer: {
+                    Text("Sert au calcul de la charge d'entraînement et du score de sommeil.")
+                }
+
+                Section {
+                    Stepper(String(format: "Poids : %.1f kg", massKg), value: $massKg, in: 35...150, step: 0.5)
+                    Stepper("Taille : \(Int(heightCm)) cm", value: $heightCm, in: 130...220)
+                    Stepper("Longueur de jambe : \(Int(legCm)) cm", value: $legCm, in: 60...140)
+                    Stepper("Hauteur accroupi à 90° : \(Int(squatCm)) cm", value: $squatCm, in: 30...100)
+                    StatRow(label: "Distance de poussée", value: "\(Int(legCm - squatCm)) cm")
+                } header: {
+                    Text("Corps")
+                } footer: {
+                    Text("Longueur de jambe : du haut de l'os de la hanche (grand trochanter) au bout des orteils, allongé pied tendu. Hauteur accroupi : même point de la hanche jusqu'au sol, en position de squat à 90°. Indispensable pour le profil force-vitesse.")
+                }
+
+                Section {
+                    StatRow(label: "Dossier", value: Backup.folderName ?? "Aucun")
+                    if lastBackup > 0 {
+                        StatRow(label: "Dernière sauvegarde",
+                                value: Date(timeIntervalSince1970: lastBackup).formatted(date: .abbreviated, time: .shortened))
+                    }
+                    Button("Choisir le dossier (ex. iCloud Drive)") { pickFolder = true }
+                    Button("Sauvegarder maintenant") {
+                        backupMessage = "Sauvegarde en cours…"
+                        Backup.runNow { ok in backupMessage = ok ? "Sauvegarde terminée." : "Échec : choisis à nouveau le dossier." }
+                    }
+                    .disabled(Prefs.backupBookmark == nil)
+                    if let m = backupMessage { Text(m).font(.caption) }
+                } header: {
+                    Text("Sauvegarde automatique")
+                } footer: {
+                    Text("Copie tes données chaque jour dans ce dossier. Elles restent aussi visibles dans l'app Fichiers › Sur mon iPhone › Récup.")
+                }
+
+                Section {
+                    if let exp = Provisioning.expiration {
+                        StatRow(label: "Signature valable jusqu'au",
+                                value: exp.formatted(date: .abbreviated, time: .shortened))
+                    }
+                    StatRow(label: "Nuits analysées", value: "\(engine.nights.count)")
+                    Text(RecapEngine.shared.aiStatus).font(.caption).foregroundStyle(.secondary)
+                    StatRow(label: "Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")
+                } header: {
+                    Text("App")
+                }
+            }
+            .navigationTitle("Réglages")
+            .fileImporter(isPresented: $pickFolder, allowedContentTypes: [.folder]) { result in
+                if case .success(let url) = result {
+                    if Backup.setFolder(url) {
+                        backupMessage = "Dossier enregistré."
+                        Backup.runNow { ok in backupMessage = ok ? "Sauvegarde terminée." : "Échec de la sauvegarde." }
+                    } else {
+                        backupMessage = "Impossible d'utiliser ce dossier."
+                    }
+                }
+            }
+        }
+    }
+}
