@@ -14,10 +14,10 @@ struct LogPickerView: View {
                         Button { chosen = t } label: {
                             VStack(spacing: 8) {
                                 Image(systemName: t.icon).font(.title2).foregroundStyle(Theme.speed)
-                                Text(t.title).font(.caption.bold()).foregroundStyle(.primary).multilineTextAlignment(.center)
+                                Text(t.title).font(.caption.weight(.medium)).foregroundStyle(.primary).multilineTextAlignment(.center)
                             }
                             .frame(maxWidth: .infinity, minHeight: 86)
-                            .background(RoundedRectangle(cornerRadius: 18).fill(Theme.card))
+                            .background(SmokedGlass(radius: 18))
                         }
                         .buttonStyle(PressableStyle())
                     }
@@ -162,26 +162,26 @@ struct LiveWorkoutView: View {
     }
     private var zone: (name: String, color: Color) {
         guard let r = reserveRatio else { return ("—", .gray) }
-        if r >= 0.85 { return ("Pic", .red) }
-        if r >= 0.6 { return ("Cardio", .orange) }
-        if r >= 0.4 { return ("Brûle-graisses", .yellow) }
+        if r >= 0.85 { return ("Pic", Theme.alert) }
+        if r >= 0.6 { return ("Cardio", Theme.caution) }
+        if r >= 0.4 { return ("Brûle-graisses", Theme.goldLight) }
         return ("Repos / échauffement", Theme.recovery)
     }
 
     var body: some View {
         VStack(spacing: 22) {
             Text(String(format: "%02d:%02d:%02d", Int(elapsed) / 3600, Int(elapsed) % 3600 / 60, Int(elapsed) % 60))
-                .font(.system(size: 54, weight: .bold, design: .rounded))
+                .font(.system(size: 54, weight: .light, design: .default))
                 .monospacedDigit()
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 BeatingHeart(bpm: polar.currentHR).font(.title)
                 Text(polar.currentHR.map { "\($0)" } ?? "--")
-                    .font(.system(size: 80, weight: .heavy, design: .rounded))
+                    .font(.system(size: 80, weight: .light, design: .default))
                     .foregroundStyle(zone.color)
                     .contentTransition(.numericText())
                 Text("bpm").foregroundStyle(.secondary)
             }
-            Text(zone.name).font(.title3.bold()).foregroundStyle(zone.color)
+            Text(zone.name).font(.title3.weight(.medium)).foregroundStyle(zone.color)
             ZoneBar(ratio: reserveRatio)
             HStack(spacing: 30) {
                 stat("kcal", "\(Int(kcal))")
@@ -200,9 +200,9 @@ struct LiveWorkoutView: View {
                 Button { finish() } label: {
                     Label("Terminer et enregistrer", systemImage: "stop.fill").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(GoldButtonStyle()).tint(.red).controlSize(.large)
+                .buttonStyle(GoldButtonStyle()).tint(Theme.alert).controlSize(.large)
             } else {
-                Label("Séance enregistrée", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                Label("Séance enregistrée", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.good)
             }
         }
         .padding()
@@ -222,7 +222,7 @@ struct LiveWorkoutView: View {
 
     private func stat(_ label: String, _ value: String) -> some View {
         VStack(spacing: 2) {
-            Text(value).font(.title2.bold()).contentTransition(.numericText())
+            Text(value).font(.system(size: 22, weight: .light)).contentTransition(.numericText())
             Text(label).font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -245,9 +245,9 @@ struct ZoneBar: View {
             ZStack(alignment: .leading) {
                 HStack(spacing: 2) {
                     Rectangle().fill(Theme.recovery.opacity(0.6)).frame(width: w * 0.4)
-                    Rectangle().fill(Color.yellow.opacity(0.7)).frame(width: w * 0.2)
-                    Rectangle().fill(Color.orange.opacity(0.8)).frame(width: w * 0.25)
-                    Rectangle().fill(Color.red.opacity(0.8))
+                    Rectangle().fill(Theme.goldLight.opacity(0.7)).frame(width: w * 0.2)
+                    Rectangle().fill(Theme.caution.opacity(0.8)).frame(width: w * 0.25)
+                    Rectangle().fill(Theme.alert.opacity(0.8))
                 }
                 .clipShape(Capsule())
                 if let r = ratio {

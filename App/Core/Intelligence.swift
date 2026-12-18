@@ -30,8 +30,8 @@ enum Stress {
     static func color(_ si: Double) -> Color {
         if si < 100 { return Theme.recovery }
         if si < 300 { return Theme.speed }
-        if si < 600 { return .orange }
-        return .red
+        if si < 600 { return Theme.caution }
+        return Theme.alert
     }
 }
 
@@ -42,7 +42,7 @@ enum Confidence: String {
     var color: Color {
         switch self {
         case .calibrating: return .gray
-        case .building: return .orange
+        case .building: return Theme.caution
         case .solid: return Theme.recovery
         }
     }
@@ -66,7 +66,7 @@ struct ChargeResult {
     var color: Color {
         guard let s = score else { return .gray }
         if s >= 67 { return Theme.recovery }
-        if s >= 34 { return Color(red: 1.0, green: 0.8, blue: 0.25) }
+        if s >= 34 { return Theme.caution }
         return Theme.heart
     }
 }
@@ -133,7 +133,7 @@ enum Intelligence {
             switch self {
             case .good: return Theme.recovery
             case .neutral: return .gray
-            case .watch: return .orange
+            case .watch: return Theme.caution
             case .bad: return Theme.heart
             }
         }
@@ -227,7 +227,7 @@ enum Intelligence {
         }
         if recoveryDown || loadHigh || bad.count >= 1 {
             return DayRead(level: "Sous tension", message: "Un signal clignote. Tu peux t'entraîner, mais garde le contrôle (technique, volume réduit) et soigne ta récupération.",
-                           color: .orange, signals: signals, confidence: conf)
+                           color: Theme.caution, signals: signals, confidence: conf)
         }
         if good.count >= 2 && watch.isEmpty {
             return DayRead(level: "Prêt", message: "Tes signaux sont alignés et ta charge est bien encaissée. Jour idéal pour une séance intense de détente ou de sprint.",

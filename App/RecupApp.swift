@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         SignalGuard.shared.setup()
         _ = PolarService.shared          // start Bluetooth right away (also when iOS relaunches us in background)
         Provisioning.scheduleReminders()
+        LuxAppearance.apply()
         return true
     }
 
@@ -78,5 +79,30 @@ struct RecupApp: App {
                 break
             }
         }
+    }
+}
+
+
+/// UIKit parts (navigation titles, lists) dressed like the rest: thin type, engraved small titles, smoked rows
+enum LuxAppearance {
+    static func apply() {
+        let platinum = UIColor(red: 0.90, green: 0.90, blue: 0.91, alpha: 1)
+        let silver = UIColor(red: 0.74, green: 0.76, blue: 0.79, alpha: 1)
+        let nav = UINavigationBarAppearance()
+        nav.configureWithTransparentBackground()
+        nav.largeTitleTextAttributes = [.font: UIFont.systemFont(ofSize: 32, weight: .thin), .foregroundColor: platinum, .kern: 0.5]
+        nav.titleTextAttributes = [.font: UIFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: silver, .kern: 3.0]
+        UINavigationBar.appearance().standardAppearance = nav
+        UINavigationBar.appearance().scrollEdgeAppearance = nav
+        UINavigationBar.appearance().compactAppearance = nav
+        UINavigationBar.appearance().tintColor = UIColor(red: 0.80, green: 0.71, blue: 0.55, alpha: 1)
+        // grouped list rows (settings, forms): smoked glass instead of grey
+        UICollectionViewListCell.appearance().backgroundColor = UIColor(white: 0.09, alpha: 0.92)
+        UITableViewCell.appearance().backgroundColor = UIColor(white: 0.09, alpha: 0.92)
+        UISegmentedControl.appearance().selectedSegmentTintColor = UIColor(white: 0.78, alpha: 1)
+        UISegmentedControl.appearance().setTitleTextAttributes([.foregroundColor: UIColor(white: 0.1, alpha: 1),
+                                                                .font: UIFont.systemFont(ofSize: 13, weight: .medium)], for: .selected)
+        UISegmentedControl.appearance().setTitleTextAttributes([.foregroundColor: silver,
+                                                                .font: UIFont.systemFont(ofSize: 13, weight: .regular)], for: .normal)
     }
 }

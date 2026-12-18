@@ -46,7 +46,7 @@ struct ChatView: View {
                         if chat.messages.isEmpty {
                             VStack(alignment: .leading, spacing: 10) {
                                 Label("Pose-moi n'importe quelle question sur tes données", systemImage: "sparkles")
-                                    .font(.headline)
+                                    .font(.system(size: 16, weight: .regular))
                                 Text("Je connais tout ton historique : nuits, VFC, FC au repos, respiration, charge, pas, calories, tests de détente, profil force-vitesse, saisies…")
                                     .font(.subheadline).foregroundStyle(.secondary)
                             }
@@ -61,7 +61,7 @@ struct ChatView: View {
                                 Text(chat.status.isEmpty ? "Réflexion…" : chat.status).font(.subheadline).foregroundStyle(.secondary)
                             }
                             .padding(12)
-                            .background(RoundedRectangle(cornerRadius: 18).fill(Theme.card))
+                            .background(SmokedGlass(radius: 18))
                             .id("thinking")
                         }
                     }
@@ -84,7 +84,7 @@ struct ChatView: View {
                             Button { chat.send(s) } label: {
                                 Text(s).font(.footnote)
                                     .padding(.horizontal, 12).padding(.vertical, 8)
-                                    .background(Capsule().fill(Theme.card))
+                                    .background(RecessedWell(shape: Capsule()))
                             }
                             .buttonStyle(PressableStyle())
                             .disabled(chat.thinking || !GeminiClient.shared.hasKey)
@@ -100,7 +100,7 @@ struct ChatView: View {
                     .lineLimit(1...5)
                     .focused($focused)
                     .padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(RoundedRectangle(cornerRadius: 22).fill(Theme.card))
+                    .background(SmokedGlass(radius: 22))
                 Button {
                     let t = input
                     input = ""
@@ -127,12 +127,12 @@ struct ChatView: View {
 
     private var keyCard: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("Connecte l'IA (gratuit)", systemImage: "key.fill").font(.headline)
+            Label("Connecte l'IA (gratuit)", systemImage: "key.fill").font(.system(size: 16, weight: .regular))
             Text("Le coach utilise Gemini de Google. Il faut une clé gratuite à créer en 1 minute.")
                 .font(.subheadline).foregroundStyle(.secondary)
             Button("Ajouter ma clé") { showKey = true }.buttonStyle(GoldButtonStyle())
         }
-        .tintCard(.orange)
+        .tintCard(Theme.caution)
     }
 }
 
@@ -149,7 +149,7 @@ struct Bubble: View {
                     .padding(.horizontal, 14).padding(.vertical, 10)
                     .background(
                         RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .fill(message.fromUser ? Theme.speed.opacity(0.85) : (message.isError ? Color.orange.opacity(0.2) : Theme.card))
+                            .fill(message.fromUser ? Theme.speed.opacity(0.85) : (message.isError ? Theme.caution.opacity(0.2) : Theme.card))
                     )
                     .foregroundStyle(message.fromUser ? Color.white : Color.primary)
                 Text(message.date.formatted(date: .omitted, time: .shortened)).font(.caption2).foregroundStyle(.secondary)
@@ -238,7 +238,7 @@ struct RecapsView: View {
                                 withAnimation(.snappy) { period = p }
                             } label: {
                                 Text(p.rawValue)
-                                    .font(.subheadline.bold())
+                                    .font(.subheadline.weight(.medium))
                                     .padding(.horizontal, 14).padding(.vertical, 8)
                                     .background(Capsule().fill(period == p ? Theme.speed : Theme.card))
                                     .foregroundStyle(period == p ? Color.white : Color.primary)
@@ -251,7 +251,7 @@ struct RecapsView: View {
 
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
-                        Text("Récap \(period.label)").font(.title3.bold())
+                        Text("Récap \(period.label)").font(.title3.weight(.medium))
                         Spacer()
                         if recaps.generating.contains(period) {
                             ProgressView()

@@ -157,7 +157,7 @@ struct ResultRow: View {
         HStack {
             Text(label).foregroundStyle(.secondary)
             Spacer()
-            Text(value).font(.system(.body, design: .rounded).weight(.light)).monospacedDigit().foregroundStyle(color)
+            Text(value).font(.system(.body, design: .default).weight(.light)).monospacedDigit().foregroundStyle(color)
                 .contentTransition(.numericText())
         }
         .padding(.vertical, 4)
@@ -236,7 +236,7 @@ struct OneRMTool: View {
                     RotaryKnob(value: $reps, range: 1...15, step: 1, label: "Répétitions", size: 100)
                 }
                 Text(String(format: "%.1f kg", oneRM))
-                    .font(.system(size: 52, weight: .ultraLight, design: .rounded)).monospacedDigit()
+                    .font(.system(size: 52, weight: .ultraLight, design: .default)).monospacedDigit()
                     .foregroundStyle(Theme.goldGradient)
                     .contentTransition(.numericText())
                 Text("1RM estimé").luxLabel()
@@ -309,7 +309,7 @@ struct ConverterTool: View {
                 } label: { Image(systemName: "arrow.up.arrow.down").font(.title3) }
                     .buttonStyle(ChromeButtonStyle())
                 Text(String(format: "%.\(c.digits + 1)f %@", out, reversed ? c.unitA : c.unitB))
-                    .font(.system(size: 44, weight: .ultraLight, design: .rounded)).monospacedDigit()
+                    .font(.system(size: 44, weight: .ultraLight, design: .default)).monospacedDigit()
                     .foregroundStyle(Theme.goldGradient)
                     .contentTransition(.numericText())
                     .animation(.snappy, value: out)
@@ -347,7 +347,7 @@ struct CooperTool: View {
                     .tintCard(.gray)
                 DialGauge(value: max(vo2, 0), range: 20...80, label: "VO2max", unit: "ml/kg/min", digits: 1, size: 200,
                           zones: [(35, Theme.heart), (42, Theme.activity), (50, Theme.jump), (58, Theme.recovery), (80, Theme.speed)])
-                Text(level(vo2)).font(.headline).foregroundStyle(Theme.goldLight)
+                Text(level(vo2)).font(.system(size: 16, weight: .regular)).foregroundStyle(Theme.goldLight)
                 Text("Formule de Cooper. Pour un vrai test, utilise l'onglet Tests : ta FC est enregistrée pendant la course.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -378,7 +378,7 @@ struct WaterTool: View {
                 LuxSlider(value: $minutes, range: 0...240, step: 5, label: "Entraînement", unit: "min")
                 Toggle("Il fait chaud (> 27 °C)", isOn: $hot)
                 Text(String(format: "%.1f L", (base + sport) / 1000))
-                    .font(.system(size: 56, weight: .ultraLight, design: .rounded)).monospacedDigit()
+                    .font(.system(size: 56, weight: .ultraLight, design: .default)).monospacedDigit()
                     .foregroundStyle(Theme.goldGradient)
                     .contentTransition(.numericText())
                 VStack(spacing: 4) {
@@ -421,7 +421,7 @@ struct StopwatchTool: View {
                     Circle().fill(Theme.chromeGradient).frame(width: 12, height: 12)
                     VStack {
                         Spacer()
-                        Text(format(t)).font(.system(size: 34, weight: .ultraLight, design: .rounded)).monospacedDigit()
+                        Text(format(t)).font(.system(size: 34, weight: .ultraLight, design: .default)).monospacedDigit()
                             .foregroundStyle(Theme.goldLight)
                             .padding(.bottom, 50)
                     }

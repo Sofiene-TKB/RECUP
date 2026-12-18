@@ -16,7 +16,7 @@ struct RespirationView: View {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(polar.lastMinute?.br.map { String(format: "%.1f", $0) } ?? "--")
-                        .font(.system(size: 52, weight: .bold, design: .rounded))
+                        .font(.system(size: 52, weight: .light, design: .default))
                         .contentTransition(.numericText())
                     Text("resp/min").foregroundStyle(.secondary)
                     Spacer()
@@ -24,7 +24,7 @@ struct RespirationView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Label("Aujourd'hui", systemImage: "wind").font(.headline)
+                    Label("Aujourd'hui", systemImage: "wind").font(.system(size: 16, weight: .regular))
                     if values.count < 3 {
                         Text("La respiration se mesure quand tu es immobile (assis, allongé). Reste calme quelques minutes avec la ceinture.")
                             .font(.subheadline).foregroundStyle(.secondary)
@@ -55,7 +55,7 @@ struct RespirationView: View {
                     HStack {
                         Image(systemName: "lungs.fill").font(.title2).foregroundStyle(Theme.recovery)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Séance de respiration guidée").font(.headline)
+                            Text("Séance de respiration guidée").font(.system(size: 16, weight: .regular))
                             Text("Respire au rythme du cercle et regarde ta VFC monter en direct.")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
@@ -86,7 +86,7 @@ struct RespirationView: View {
         let normalMean = normal.isEmpty ? nil : normal.reduce(0, +) / Double(normal.count)
         let slow = v.isEmpty ? nil : Double(v.filter { $0 < 10 }.count) / Double(v.count) * 100
         return VStack(alignment: .leading, spacing: 8) {
-            Label("Étude", systemImage: "magnifyingglass").font(.headline)
+            Label("Étude", systemImage: "magnifyingglass").font(.system(size: 16, weight: .regular))
             StatRow(label: "Moyenne au repos aujourd'hui", value: mean.map { String(format: "%.1f resp/min", $0) } ?? "--")
             StatRow(label: "Ta normale (30 jours)", value: normalMean.map { String(format: "%.1f resp/min", $0) } ?? "--")
             StatRow(label: "Pendant le sommeil", value: night.map { String(format: "%.1f resp/min", $0) } ?? "--")
@@ -157,7 +157,7 @@ struct BreathingSessionView: View {
                     .frame(width: 260, height: 260)
                     .scaleEffect(running ? scale : 0.45)
                 Text(running ? (inhaling ? "Inspire" : "Expire") : (finished ? "Terminé" : "Prêt"))
-                    .font(.title.bold())
+                    .font(.system(size: 28, weight: .light))
                     .foregroundStyle(.white)
             }
             .sensoryFeedback(.impact(weight: .light), trigger: running ? inhaling : false)
@@ -208,11 +208,11 @@ struct BreathingSessionView: View {
         let end = last.isEmpty ? nil : last.reduce(0, +) / Double(last.count)
         return VStack(spacing: 6) {
             if let a = firstRMSSD, let b = end {
-                Text(String(format: "VFC : %.0f → %.0f ms", a, b)).font(.title3.bold())
+                Text(String(format: "VFC : %.0f → %.0f ms", a, b)).font(.title3.weight(.medium))
                 Text(b > a ? "Ton système parasympathique s'est activé : bien joué." : "Pas de hausse cette fois : réessaie plus détendu, épaules relâchées.")
                     .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
             } else {
-                Text("Séance terminée.").font(.title3.bold())
+                Text("Séance terminée.").font(.title3.weight(.medium))
             }
         }
     }
@@ -233,7 +233,7 @@ struct BreathingSessionView: View {
         VStack(spacing: 2) {
             Text(title).font(.caption).foregroundStyle(.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(value).font(.system(size: 34, weight: .bold, design: .rounded)).foregroundStyle(color)
+                Text(value).font(.system(size: 34, weight: .light, design: .default)).foregroundStyle(color)
                     .contentTransition(.numericText())
                 Text(unit).font(.caption).foregroundStyle(.secondary)
             }

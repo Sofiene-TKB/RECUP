@@ -191,7 +191,7 @@ struct VideoMarkerView: View {
                     Label("Valider", systemImage: "checkmark.circle.fill").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(GoldButtonStyle())
-                .tint(.green)
+                .tint(Theme.good)
                 .controlSize(.large)
             }
 
@@ -264,7 +264,7 @@ struct SlowMoCaptureView: View {
                         ZStack {
                             Circle().stroke(.white, lineWidth: 4).frame(width: 74, height: 74)
                             RoundedRectangle(cornerRadius: recorder.isRecording ? 6 : 30)
-                                .fill(.red)
+                                .fill(Theme.alert)
                                 .frame(width: recorder.isRecording ? 30 : 60, height: recorder.isRecording ? 30 : 60)
                         }
                         .animation(.spring(duration: 0.3), value: recorder.isRecording)
@@ -272,10 +272,10 @@ struct SlowMoCaptureView: View {
                     .padding(.bottom, 16)
                 }
                 Text(recorder.fps > 0 ? "Ralenti \(Int(recorder.fps)) images/s" : "Préparation de la caméra…")
-                    .font(.caption.bold())
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
                 Text(instructions).font(.footnote).foregroundStyle(.secondary)
-                if let e = recorder.error { Text(e).foregroundStyle(.red).font(.footnote) }
+                if let e = recorder.error { Text(e).foregroundStyle(Theme.alert).font(.footnote) }
             }
         }
         .onAppear { recorder.start() }

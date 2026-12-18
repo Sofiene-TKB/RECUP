@@ -23,28 +23,28 @@ struct HealthView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     TopBar(showSettings: $showSettings, showBelt: $showBelt)
 
-                    Text("État de santé").font(.title2.bold()).padding(.horizontal)
+                    Text("État de santé").font(.system(size: 22, weight: .light)).padding(.horizontal)
                     NavigationLink { VitalsView() } label: {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Signes vitaux").font(.subheadline).foregroundStyle(.secondary)
                             Text(known.isEmpty ? "Calibrage" : "\(ok) sur \(known.count)")
-                                .font(.system(size: 34, weight: .bold, design: .rounded))
+                                .font(.system(size: 34, weight: .light, design: .default))
                             Text(known.isEmpty ? "Il faut environ 5 nuits pour connaître ta normale."
                                  : (ok == known.count ? "Tout est dans ta normale cette nuit." : "\(known.count - ok) valeur(s) hors de ta normale."))
                                 .font(.caption).foregroundStyle(.secondary)
                         }
-                        .tintCard(known.isEmpty ? .gray : (ok == known.count ? Theme.recovery : .orange))
+                        .tintCard(known.isEmpty ? .gray : (ok == known.count ? Theme.recovery : Theme.caution))
                     }
                     .buttonStyle(PressableStyle())
                     .padding(.horizontal)
 
                     HStack {
-                        Text("Métriques clés").font(.title2.bold())
+                        Text("Métriques clés").font(.system(size: 22, weight: .light))
                         Spacer()
                         Button { editKeys = true } label: {
-                            Label("Modifier", systemImage: "pencil").font(.subheadline.bold())
+                            Label("Modifier", systemImage: "pencil").font(.subheadline.weight(.medium))
                                 .padding(.horizontal, 12).padding(.vertical, 7)
-                                .background(Capsule().fill(Theme.card))
+                                .background(RecessedWell(shape: Capsule()))
                         }
                     }
                     .padding(.horizontal)
@@ -56,7 +56,7 @@ struct HealthView: View {
                     }
                     .padding(.horizontal)
 
-                    Text("Domaines").font(.title2.bold()).padding(.horizontal)
+                    Text("Domaines").font(.system(size: 22, weight: .light)).padding(.horizontal)
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                         ForEach(FocusArea.allCases) { area in
                             let items = catalog.filter { $0.area == area }
@@ -65,24 +65,24 @@ struct HealthView: View {
                                 HStack(spacing: 10) {
                                     Image(systemName: area.icon).foregroundStyle(area.color)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(area.title).font(.subheadline.bold()).foregroundStyle(.primary).lineLimit(1)
+                                        Text(area.title).font(.subheadline.weight(.medium)).foregroundStyle(.primary).lineLimit(1)
                                         Text(tracked == 0 ? "Pas suivi" : "\(tracked) suivi\(tracked > 1 ? "s" : "")")
                                             .font(.caption).foregroundStyle(tracked == 0 ? Color.secondary : area.color)
                                     }
                                     Spacer(minLength: 0)
                                 }
                                 .padding(14)
-                                .background(RoundedRectangle(cornerRadius: 18).fill(Theme.card))
+                                .background(SmokedGlass(radius: 18))
                             }
                             .buttonStyle(PressableStyle())
                         }
                     }
                     .padding(.horizontal)
 
-                    Text("Détection").font(.title2.bold()).padding(.horizontal)
+                    Text("Détection").font(.system(size: 22, weight: .light)).padding(.horizontal)
                     DetectionCard().padding(.horizontal)
 
-                    Text("Infos personnelles").font(.title2.bold()).padding(.horizontal)
+                    Text("Infos personnelles").font(.system(size: 22, weight: .light)).padding(.horizontal)
                     HStack(spacing: 10) {
                         Button { showSettings = true } label: { infoTile("Profil", "person.text.rectangle", "Âge, poids, corps") }
                         Button { showSettings = true } label: { infoTile("Objectifs", "flag.fill", "Pas, zone active, sommeil") }
@@ -97,7 +97,7 @@ struct HealthView: View {
             .overlay(alignment: .bottomTrailing) {
                 Button { showLog = true } label: {
                     Label("Saisir", systemImage: "plus")
-                        .font(.headline)
+                        .font(.system(size: 16, weight: .regular))
                         .padding(.horizontal, 18).padding(.vertical, 14)
                         .background(Capsule().fill(Theme.goldGradient))
                         .foregroundStyle(.black)
@@ -116,13 +116,13 @@ struct HealthView: View {
         HStack(spacing: 10) {
             Image(systemName: icon).foregroundStyle(Theme.speed)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.subheadline.bold()).foregroundStyle(.primary)
+                Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.primary)
                 Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
         }
         .padding(14)
-        .background(RoundedRectangle(cornerRadius: 18).fill(Theme.card))
+        .background(SmokedGlass(radius: 18))
     }
 }
 
@@ -175,7 +175,7 @@ struct AreaView: View {
                         .buttonStyle(PressableStyle())
                 }
                 if area == .fitness {
-                    Text("Tests physiques").font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+                    Text("Tests physiques").font(.system(size: 16, weight: .regular)).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
                     ForEach(TestKind.allCases) { kind in
                         NavigationLink { TestDetailView(kind: kind) } label: { TestRow(kind: kind) }
                             .buttonStyle(PressableStyle())
@@ -214,18 +214,18 @@ struct VitalsView: View {
                 ForEach(engine.vitals) { v in
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Text(v.title).font(.headline)
+                            Text(v.title).font(.system(size: 16, weight: .regular))
                             Spacer()
                             if let ok = v.inRange {
                                 Label(ok ? "Normal" : "Hors normale", systemImage: ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                                    .font(.caption.bold()).foregroundStyle(ok ? Theme.recovery : .orange)
+                                    .font(.caption.weight(.medium)).foregroundStyle(ok ? Theme.recovery : Theme.caution)
                             } else {
-                                Text("Calibrage").font(.caption.bold()).foregroundStyle(.secondary)
+                                Text("Calibrage").font(.caption.weight(.medium)).foregroundStyle(.secondary)
                             }
                         }
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text(v.value.map { String(format: "%.\(v.digits)f", $0) } ?? "--")
-                                .font(.system(size: 32, weight: .bold, design: .rounded))
+                                .font(.system(size: 32, weight: .light, design: .default))
                             Text(v.unit).foregroundStyle(.secondary)
                         }
                         if let lo = v.low, let hi = v.high {
@@ -234,7 +234,7 @@ struct VitalsView: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    .tintCard((v.inRange ?? true) ? Theme.recovery : .orange)
+                    .tintCard((v.inRange ?? true) ? Theme.recovery : Theme.caution)
                 }
                 Text("SpO2 et température cutanée ne sont pas mesurées par la H10. Tu peux saisir ta température à la main.")
                     .font(.caption).foregroundStyle(.secondary)

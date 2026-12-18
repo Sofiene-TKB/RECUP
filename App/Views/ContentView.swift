@@ -17,6 +17,7 @@ struct ContentView: View {
                 .tabItem { Label("Atelier", systemImage: "dial.medium.fill") }
         }
         .preferredColorScheme(.dark)
+        .font(.system(size: 16, weight: .light))
         .toggleStyle(LuxToggleStyle())
         .tint(Theme.gold)
         .onAppear {

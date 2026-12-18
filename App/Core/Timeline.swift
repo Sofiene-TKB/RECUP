@@ -23,7 +23,7 @@ struct TimelineEvent: Codable, Identifiable {
 
     var color: Color {
         switch kind {
-        case .alert: return .orange
+        case .alert: return Theme.caution
         case .bodyResponse: return Theme.decel
         case .sleep: return Theme.sleep
         case .workout: return Theme.activity

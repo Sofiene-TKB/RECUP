@@ -31,9 +31,9 @@ enum SignalQuality {
 
     var color: Color {
         switch self {
-        case .good: return .green
-        case .poorContact, .artifacts: return .orange
-        case .disconnected: return .red
+        case .good: return Theme.good
+        case .poorContact, .artifacts: return Theme.caution
+        case .disconnected: return Theme.alert
         case .none: return .gray
         }
     }

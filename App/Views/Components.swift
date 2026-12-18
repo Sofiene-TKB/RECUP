@@ -14,12 +14,12 @@ struct Card<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label(title, systemImage: icon)
-                .font(.headline)
+                .font(.system(size: 16, weight: .regular))
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
-        .background(RoundedRectangle(cornerRadius: 16).fill(Color(.secondarySystemBackground)))
+        .background(SmokedGlass(radius: 16))
     }
 }
 
@@ -35,7 +35,7 @@ struct ScoreRing: View {
                 .stroke(color, style: StrokeStyle(lineWidth: 10, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             Text("\(score)")
-                .font(.system(size: 28, weight: .bold, design: .rounded))
+                .font(.system(size: 28, weight: .light, design: .default))
         }
         .frame(width: 84, height: 84)
     }
@@ -50,7 +50,7 @@ struct StatRow: View {
         HStack {
             Text(label).foregroundColor(.secondary)
             Spacer()
-            Text(value).fontWeight(.semibold)
+            Text(value).fontWeight(.regular)
             if let d = detail {
                 Text(d).font(.caption).foregroundColor(.secondary)
             }
@@ -64,8 +64,8 @@ struct TrendSymbol: View {
 
     var body: some View {
         switch value {
-        case 1: Image(systemName: "arrow.up.circle.fill").foregroundColor(.green)
-        case -1: Image(systemName: "arrow.down.circle.fill").foregroundColor(.orange)
+        case 1: Image(systemName: "arrow.up.circle.fill").foregroundColor(Theme.good)
+        case -1: Image(systemName: "arrow.down.circle.fill").foregroundColor(Theme.caution)
         default: Image(systemName: "minus.circle.fill").foregroundColor(.gray)
         }
     }
@@ -103,15 +103,15 @@ enum Fmt {
 }
 
 func readinessColor(_ score: Int) -> Color {
-    if score >= 65 { return .green }
+    if score >= 65 { return Theme.good }
     if score >= 30 { return .blue }
-    return .orange
+    return Theme.caution
 }
 
 func resilienceColor(_ label: String) -> Color {
     switch label {
-    case "Optimal": return .green
-    case "Faible": return .orange
+    case "Optimal": return Theme.good
+    case "Faible": return Theme.caution
     default: return .blue
     }
 }

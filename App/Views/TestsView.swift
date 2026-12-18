@@ -11,7 +11,7 @@ struct TestsView: View {
                     goalCard
                     ForEach(TestGroup.allCases) { group in
                         VStack(alignment: .leading, spacing: 10) {
-                            Text(group.title).font(.title3.bold())
+                            Text(group.title).font(.title3.weight(.medium))
                             ForEach(TestKind.allCases.filter { $0.group == group }) { kind in
                                 NavigationLink { TestDetailView(kind: kind) } label: { TestRow(kind: kind) }
                                     .buttonStyle(PressableStyle())
@@ -30,16 +30,16 @@ struct TestsView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Image(systemName: "target").foregroundStyle(Theme.jump)
-                Text("Objectif détente").font(.headline)
+                Text("Objectif détente").font(.system(size: 16, weight: .regular))
             }
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(tests.best(.cmj, key: "h").map { String(format: "%.1f", $0) } ?? "--")
-                    .font(.system(size: 40, weight: .bold, design: .rounded))
+                    .font(.system(size: 40, weight: .light, design: .default))
                 Text("cm record CMJ").foregroundStyle(.secondary)
                 Spacer()
                 if let a = tests.best(.approach, key: "h") {
                     VStack(alignment: .trailing) {
-                        Text(String(format: "%.1f cm", a)).font(.headline)
+                        Text(String(format: "%.1f cm", a)).font(.system(size: 16, weight: .regular))
                         Text("avec élan").font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -68,7 +68,7 @@ struct TestRow: View {
                 .frame(width: 44, height: 44)
                 .background(Circle().fill(kind.group.color.opacity(0.15)))
             VStack(alignment: .leading, spacing: 3) {
-                Text(kind.title).font(.subheadline.bold()).foregroundStyle(.primary)
+                Text(kind.title).font(.subheadline.weight(.medium)).foregroundStyle(.primary)
                 if let r = tests.latest(kind) {
                     Text("\(kind.format(r)) · \(Fmt.day(r.date))").font(.caption).foregroundStyle(.secondary)
                 } else {
@@ -79,7 +79,7 @@ struct TestRow: View {
             Image(systemName: "chevron.right").foregroundStyle(.tertiary)
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card))
+        .background(SmokedGlass(radius: 18))
     }
 }
 
@@ -99,7 +99,7 @@ struct TestDetailView: View {
                     running = true
                 } label: {
                     Label("Faire le test", systemImage: "play.fill")
-                        .font(.headline)
+                        .font(.system(size: 16, weight: .regular))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
                 }
@@ -115,7 +115,7 @@ struct TestDetailView: View {
                     NavigationLink { MetricDetailView(def: def) } label: {
                         HStack {
                             Image(systemName: "chart.xyaxis.line").foregroundStyle(kind.group.color)
-                            Text("Progression (7 j → 1 an)").font(.subheadline.bold())
+                            Text("Progression (7 j → 1 an)").font(.subheadline.weight(.medium))
                             Spacer()
                             Image(systemName: "chevron.right").foregroundStyle(.secondary)
                         }
@@ -125,19 +125,19 @@ struct TestDetailView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Label("Protocole", systemImage: "list.bullet.clipboard").font(.headline)
+                    Label("Protocole", systemImage: "list.bullet.clipboard").font(.system(size: 16, weight: .regular))
                     Text(TestProtocols.text(kind)).font(.subheadline).foregroundStyle(.secondary)
                 }
                 .tintCard(kind.group.color)
 
                 if !history.isEmpty {
-                    Text("Historique").font(.headline)
+                    Text("Historique").font(.system(size: 16, weight: .regular))
                     ForEach(history.reversed()) { r in
                         HStack {
                             Text(Fmt.day(r.date)).font(.subheadline)
                             Text(r.method).font(.caption).foregroundStyle(.secondary)
                             Spacer()
-                            Text(kind.format(r)).font(.subheadline.bold())
+                            Text(kind.format(r)).font(.subheadline.weight(.medium))
                         }
                         .padding(.vertical, 6)
                         .contextMenu {
@@ -179,23 +179,23 @@ struct ResultCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Dernier résultat").font(.headline)
+                Text("Dernier résultat").font(.system(size: 16, weight: .regular))
                 Spacer()
                 Text(Fmt.day(result.date)).font(.caption).foregroundStyle(.secondary)
             }
             Text(result.kind.format(result))
-                .font(.system(size: 38, weight: .bold, design: .rounded))
+                .font(.system(size: 38, weight: .light, design: .default))
                 .foregroundStyle(result.kind.group.color)
             ForEach(TestDisplay.rows(result), id: \.0) { row in
                 StatRow(label: row.0, value: row.1)
             }
             if result.kind == .fvJump, let p = TestDisplay.profile(from: result) {
                 FVChart(profile: p).frame(height: 240)
-                Text(p.orientation).font(.headline)
+                Text(p.orientation).font(.system(size: 16, weight: .regular))
                 Text(p.advice).font(.subheadline).foregroundStyle(.secondary)
             }
             if result.kind == .ruffier, let r = result.values["ruffier"] {
-                Text("Niveau : \(Biomech.ruffierLabel(r))").font(.subheadline.bold())
+                Text("Niveau : \(Biomech.ruffierLabel(r))").font(.subheadline.weight(.medium))
             }
         }
         .tintCard(result.kind.group.color)
@@ -283,10 +283,10 @@ struct FVChart: View {
             LineMark(x: .value("Vitesse", profile.V0), y: .value("Force", 0.0), series: .value("Profil", "Ton profil"))
                 .foregroundStyle(Theme.power)
             LineMark(x: .value("Vitesse", 0.0), y: .value("Force", optF0), series: .value("Profil", "Optimal"))
-                .foregroundStyle(Color.green)
+                .foregroundStyle(Theme.good)
                 .lineStyle(StrokeStyle(lineWidth: 2, dash: [5, 4]))
             LineMark(x: .value("Vitesse", optV0), y: .value("Force", 0.0), series: .value("Profil", "Optimal"))
-                .foregroundStyle(Color.green)
+                .foregroundStyle(Theme.good)
                 .lineStyle(StrokeStyle(lineWidth: 2, dash: [5, 4]))
             ForEach(Array(profile.points.enumerated()), id: \.offset) { _, p in
                 PointMark(x: .value("Vitesse", p.v), y: .value("Force", p.f))
@@ -297,7 +297,7 @@ struct FVChart: View {
                 .foregroundStyle(Theme.jump)
                 .symbolSize(90)
                 .annotation(position: .topTrailing) {
-                    Text(String(format: "Pmax %.1f W/kg", profile.Pmax)).font(.caption2.bold())
+                    Text(String(format: "Pmax %.1f W/kg", profile.Pmax)).font(.caption2.weight(.medium))
                 }
         }
         .chartXAxisLabel("Vitesse (m/s)")

@@ -78,7 +78,7 @@ struct NightView: View {
                     label: n.sleepScore.map { "\($0)" } ?? "--", size: 120)
             VStack(alignment: .leading, spacing: 6) {
                 Text("Score de sommeil").font(.subheadline).foregroundStyle(.secondary)
-                Text(n.sleepScore.map { sleepScoreLabel($0) } ?? "--").font(.title2.bold())
+                Text(n.sleepScore.map { sleepScoreLabel($0) } ?? "--").font(.system(size: 22, weight: .light))
                 Text(Fmt.hours(n.sleepHours) + " · " + Fmt.time(n.startDate) + " → " + Fmt.time(n.endDate))
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -109,7 +109,7 @@ struct NightView: View {
         let deep = n.deepMin ?? 0, rem = n.remMin ?? 0, light = n.lightMin ?? 0, wake = n.awakeMin
         let total = max(deep + rem + light + wake, 1)
         return VStack(alignment: .leading, spacing: 12) {
-            Label("Phases de sommeil", systemImage: "chart.bar.xaxis").font(.headline)
+            Label("Phases de sommeil", systemImage: "chart.bar.xaxis").font(.system(size: 16, weight: .regular))
             let segs = segments(n)
             if segs.isEmpty {
                 Text("Phases indisponibles pour cette nuit.").font(.caption).foregroundStyle(.secondary)
@@ -141,7 +141,7 @@ struct NightView: View {
                     Circle().fill(st.color).frame(width: 10, height: 10)
                     Text(st.rawValue).font(.subheadline)
                     Spacer()
-                    Text("\(v / 60) h \(String(format: "%02d", v % 60))").font(.subheadline.bold())
+                    Text("\(v / 60) h \(String(format: "%02d", v % 60))").font(.subheadline.weight(.medium))
                     Text("\(Int((Double(v) / Double(total) * 100).rounded())) %")
                         .font(.caption).foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
                 }
@@ -154,7 +154,7 @@ struct NightView: View {
 
     private func heartCard(_ n: NightSummary) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("Cœur, système nerveux, respiration", systemImage: "waveform.path.ecg").font(.headline)
+            Label("Cœur, système nerveux, respiration", systemImage: "waveform.path.ecg").font(.system(size: 16, weight: .regular))
             StatRow(label: "VFC nocturne (RMSSD)", value: n.rmssd.map { "\(Int($0)) ms" } ?? "--")
             StatRow(label: "FC au repos", value: n.rhr.map { "\(Int($0.rounded())) bpm" } ?? "--")
             StatRow(label: "FC moyenne en dormant", value: n.avgHr.map { "\(Int($0.rounded())) bpm" } ?? "--")
@@ -173,7 +173,7 @@ struct NightView: View {
         let points = minutes.filter { $0.hr != nil && $0.t >= n.start && $0.t < n.end }
         let resp = minutes.filter { $0.br != nil && $0.t >= n.start && $0.t < n.end }
         return VStack(alignment: .leading, spacing: 8) {
-            Label("Fréquence cardiaque", systemImage: "heart.fill").font(.headline)
+            Label("Fréquence cardiaque", systemImage: "heart.fill").font(.system(size: 16, weight: .regular))
             if points.isEmpty {
                 Text("Chargement…").font(.caption).foregroundStyle(.secondary)
             } else {
@@ -186,7 +186,7 @@ struct NightView: View {
                 .frame(height: 150)
             }
             if !resp.isEmpty {
-                Label("Respiration", systemImage: "wind").font(.headline).padding(.top, 6)
+                Label("Respiration", systemImage: "wind").font(.system(size: 16, weight: .regular)).padding(.top, 6)
                 Chart(resp) { m in
                     PointMark(x: .value("Heure", m.date), y: .value("resp/min", m.br ?? 0))
                         .foregroundStyle(Theme.speed)

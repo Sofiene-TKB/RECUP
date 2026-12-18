@@ -5,7 +5,7 @@ struct SkyBackground: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 300)) { ctx in
             let h = Double(Calendar.current.component(.hour, from: ctx.date)) + Double(Calendar.current.component(.minute, from: ctx.date)) / 60
-            LinearGradient(colors: Self.colors(hour: h) + [Color(.systemBackground)], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: Self.colors(hour: h) + [Theme.obsidian], startPoint: .top, endPoint: .bottom)
                 .animation(.easeInOut(duration: 2), value: h)
         }
         .ignoresSafeArea()
@@ -51,7 +51,7 @@ struct Wave: Shape {
     }
 }
 
-/// Glass sphere filled with liquid up to the score (Charge / Effort / Rest)
+/// Score dial (Charge / Effort / Rest): lacquered dial, machined bezel, champagne arc
 struct LiquidOrb: View {
     let value: Double?           // 0…100
     let color: Color
@@ -59,29 +59,24 @@ struct LiquidOrb: View {
     @State private var shown: Double = 0
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30)) { ctx in
-            let t = ctx.date.timeIntervalSinceReferenceDate
-            ZStack {
-                Circle().fill(Color.black.opacity(0.55))
-                Wave(phase: t * 1.6 + 1.2, level: shown, amplitude: size * 0.035)
-                    .fill(color.opacity(0.45))
-                Wave(phase: t * 2.1, level: shown, amplitude: size * 0.045)
-                    .fill(LinearGradient(colors: [color.opacity(0.95), color.opacity(0.65)], startPoint: .top, endPoint: .bottom))
-                // glass highlight
-                Ellipse()
-                    .fill(LinearGradient(colors: [Color.white.opacity(0.35), Color.white.opacity(0)], startPoint: .top, endPoint: .bottom))
-                    .frame(width: size * 0.55, height: size * 0.28)
-                    .offset(y: -size * 0.28)
-                Text(value.map { "\(Int($0.rounded()))" } ?? "--")
-                    .font(.system(size: size * 0.32, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.4), radius: 3)
-                    .contentTransition(.numericText())
-            }
-            .clipShape(Circle())
-            .overlay(Circle().stroke(Theme.chromeGradient, lineWidth: size * 0.035))
-            .overlay(Circle().stroke(Theme.goldGradient.opacity(0.7), lineWidth: 0.8).padding(-size * 0.03))
-            .shadow(color: color.opacity(0.35), radius: size * 0.12)
+        ZStack {
+            WatchDial(size: size)
+            Circle()
+                .trim(from: 0, to: shown)
+                .stroke(Theme.goldGradient, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+                .shadow(color: Theme.gold.opacity(0.75), radius: 3)
+                .rotationEffect(.degrees(-90))
+                .padding(size * 0.15)
+            // small champagne bead at the tip of the arc
+            Circle().fill(Theme.goldLight).frame(width: 4, height: 4)
+                .shadow(color: Theme.gold, radius: 3)
+                .offset(y: -(size * 0.35))
+                .rotationEffect(.degrees(shown * 360))
+                .opacity(value == nil ? 0 : 1)
+            Text(value.map { "\(Int($0.rounded()))" } ?? "—")
+                .font(Theme.numerals(size * 0.28))
+                .foregroundStyle(Theme.platinum)
+                .contentTransition(.numericText())
         }
         .frame(width: size, height: size)
         .onAppear { withAnimation(.spring(duration: 1.4)) { shown = (value ?? 0) / 100 } }
@@ -111,8 +106,7 @@ struct OrbsCard: View {
         .buttonStyle(PressableStyle())
         .padding(14)
         .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(.ultraThinMaterial))
-        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(Color.white.opacity(0.15), lineWidth: 1))
+        .background(SmokedGlass(radius: 28))
     }
 
     private func orb(_ title: String, _ value: Double?, _ color: Color, _ sub: String) -> some View {
@@ -120,11 +114,11 @@ struct OrbsCard: View {
             LiquidOrb(value: value, color: color, size: 92)
             HStack(spacing: 3) {
                 Text(title).luxLabel()
-                Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(.white.opacity(0.7))
+                Image(systemName: "chevron.right").font(.system(size: 8, weight: .medium)).foregroundStyle(Theme.chrome.opacity(0.6))
             }
-            Text(sub).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.8))
+            Text(sub).font(.system(size: 10, weight: .regular)).foregroundStyle(Theme.chrome.opacity(0.8))
                 .padding(.horizontal, 8).padding(.vertical, 3)
-                .background(Capsule().fill(Color.white.opacity(0.12)))
+                .background(RecessedWell(shape: Capsule()))
                 .lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity)
@@ -142,17 +136,17 @@ struct DayReadCard: View {
             HStack {
                 Text("Lecture du jour").font(.subheadline).foregroundStyle(.secondary)
                 Spacer()
-                Text(r.confidence.rawValue).font(.caption2.bold())
+                Text(r.confidence.rawValue).font(.caption2.weight(.medium))
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .background(Capsule().fill(r.confidence.color.opacity(0.2)))
                     .foregroundStyle(r.confidence.color)
             }
-            Text(r.level).font(.title.bold()).foregroundStyle(r.color)
+            Text(r.level).font(.system(size: 30, weight: .thin)).foregroundStyle(Theme.platinum)
             Text(r.message).font(.subheadline)
             if !r.signals.isEmpty {
                 Button { withAnimation(.snappy) { open.toggle() } } label: {
                     HStack {
-                        Text(open ? "Masquer les raisons" : "Voir les \(r.signals.count) raisons").font(.footnote.bold())
+                        Text(open ? "Masquer les raisons" : "Voir les \(r.signals.count) raisons").font(.footnote.weight(.medium))
                         Image(systemName: open ? "chevron.up" : "chevron.down").font(.caption)
                     }
                 }
@@ -161,7 +155,7 @@ struct DayReadCard: View {
                         HStack(alignment: .top, spacing: 10) {
                             Image(systemName: s.flag.icon).foregroundStyle(s.flag.color)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(s.label).font(.subheadline.bold())
+                                Text(s.label).font(.subheadline.weight(.medium))
                                 Text(s.detail).font(.caption).foregroundStyle(.secondary)
                             }
                         }
@@ -188,9 +182,9 @@ struct WeightBar: View {
                 Spacer()
                 if let z = z {
                     Text(String(format: "%@%.1f σ", z >= 0 ? "+" : "", z))
-                        .font(.caption.monospacedDigit()).foregroundStyle(z >= 0 ? Theme.recovery : .orange)
+                        .font(.caption.monospacedDigit()).foregroundStyle(z >= 0 ? Theme.recovery : Theme.caution)
                 }
-                Text("\(Int((weight * 100).rounded())) %").font(.caption.bold()).foregroundStyle(color)
+                Text("\(Int((weight * 100).rounded())) %").font(.caption.weight(.medium)).foregroundStyle(color)
             }
             GeometryReader { geo in
                 ZStack(alignment: .leading) {

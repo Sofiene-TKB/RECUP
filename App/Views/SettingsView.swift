@@ -59,7 +59,7 @@ struct SettingsView: View {
                         Button("Oublier cette ceinture", role: .destructive) { polar.forget() }
                     }
                     if let e = polar.lastError {
-                        Text(e).font(.caption).foregroundColor(.red)
+                        Text(e).font(.caption).foregroundColor(Theme.alert)
                     }
                 } header: {
                     Text("Polar H10")
@@ -122,7 +122,7 @@ struct SettingsView: View {
                             Label("Clé Gemini", systemImage: "key.fill")
                             Spacer()
                             Text(GeminiClient.shared.hasKey ? "Connectée" : "À ajouter")
-                                .foregroundStyle(GeminiClient.shared.hasKey ? Theme.recovery : .orange)
+                                .foregroundStyle(GeminiClient.shared.hasKey ? Theme.recovery : Theme.caution)
                         }
                     }
                 } header: {

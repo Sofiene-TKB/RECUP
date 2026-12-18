@@ -16,7 +16,7 @@ struct ChargeDetailView: View {
                     LiquidOrb(value: c?.score, color: c?.color ?? .gray, size: 120)
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Charge").font(.subheadline).foregroundStyle(.secondary)
-                        Text(c?.band ?? "Calibrage").font(.title.bold()).foregroundStyle(c?.color ?? .gray)
+                        Text(c?.band ?? "Calibrage").font(.system(size: 28, weight: .light)).foregroundStyle(c?.color ?? .gray)
                         Text(c.map { "\($0.confidence.rawValue) · \($0.nightsInBaseline) nuits de référence" } ?? "Il faut 7 nuits avec VFC")
                             .font(.caption).foregroundStyle(.secondary)
                     }
@@ -24,8 +24,8 @@ struct ChargeDetailView: View {
 
                 if let f = engine.forecast {
                     VStack(alignment: .leading, spacing: 6) {
-                        Label("Prévision pour demain matin", systemImage: "moon.stars").font(.headline)
-                        Text(String(format: "%.0f  ± %.0f", f.value, f.band)).font(.system(size: 34, weight: .bold, design: .rounded))
+                        Label("Prévision pour demain matin", systemImage: "moon.stars").font(.system(size: 16, weight: .regular))
+                        Text(String(format: "%.0f  ± %.0f", f.value, f.band)).font(.system(size: 34, weight: .light, design: .default))
                         Text(String(format: "Si tu dors environ %.1f h cette nuit (ton horaire de sommeil). Une estimation, pas une mesure.", engine.plannedSleepHours))
                             .font(.caption).foregroundStyle(.secondary)
                     }
@@ -33,7 +33,7 @@ struct ChargeDetailView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 12) {
-                    Label("Comment c'est calculé", systemImage: "function").font(.headline)
+                    Label("Comment c'est calculé", systemImage: "function").font(.system(size: 16, weight: .regular))
                     Text("La Charge compare ta nuit à ta normale personnelle (30 dernières nuits). Chaque facteur devient un écart-type (σ) : positif = mieux que d'habitude. La somme pondérée passe dans une courbe en S : 0 σ ≈ 58, +2 σ ≈ 95, −2 σ ≈ 15.")
                         .font(.subheadline).foregroundStyle(.secondary)
                     let drivers = c?.drivers ?? []
@@ -86,7 +86,7 @@ struct EffortDetailView: View {
                     LiquidOrb(value: today?.effort, color: Theme.speed, size: 120)
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Effort du jour").font(.subheadline).foregroundStyle(.secondary)
-                        Text(effortLabel(today?.effort)).font(.title.bold()).foregroundStyle(Theme.speed)
+                        Text(effortLabel(today?.effort)).font(.system(size: 28, weight: .light)).foregroundStyle(Theme.speed)
                         if let c = engine.todayCharge?.score {
                             Text("Effort conseillé avec ta Charge (\(Int(c))) : \(advisedEffort(c))").font(.caption).foregroundStyle(.secondary)
                         }
@@ -94,7 +94,7 @@ struct EffortDetailView: View {
                 }
                 if let z = today?.zoneMin {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Zones du jour").font(.headline)
+                        Text("Zones du jour").font(.system(size: 16, weight: .regular))
                         StatRow(label: "Brûle-graisses (40–59 %)", value: "\(z[0]) min")
                         StatRow(label: "Cardio (60–84 %)", value: "\(z[1]) min")
                         StatRow(label: "Pic (85 % et +)", value: "\(z[2]) min")
@@ -153,7 +153,7 @@ struct WorkoutsListView: View {
                 NavigationLink { WorkoutDetailView(workout: w) } label: {
                     VStack(alignment: .leading, spacing: 3) {
                         Text((journal.workoutTags[w.key] ?? "Séance") + " · " + w.startDate.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute()))
-                            .font(.subheadline.bold())
+                            .font(.subheadline.weight(.medium))
                         Text("\(w.minutes) min · FC moy. \(Int(w.avgHr)) · \(Int(w.kcal)) kcal").font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -181,7 +181,7 @@ struct WorkoutDetailView: View {
                     Button("Aucun", role: .destructive) { journal.tagWorkout(workout.key, sport: nil) }
                 } label: {
                     Label(journal.workoutTags[workout.key] ?? "Choisir le type de séance", systemImage: "tag.fill")
-                        .font(.subheadline.bold())
+                        .font(.subheadline.weight(.medium))
                         .padding(.horizontal, 14).padding(.vertical, 9)
                         .background(Capsule().fill(Theme.activity.opacity(0.2)))
                 }
@@ -205,7 +205,7 @@ struct WorkoutDetailView: View {
 
                 if let z = workout.zones {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Temps par zone").font(.headline)
+                        Text("Temps par zone").font(.system(size: 16, weight: .regular))
                         ForEach(0..<5, id: \.self) { i in
                             HStack {
                                 Text("Zone \(i + 1) (\(50 + i * 10) %)").font(.caption).frame(width: 110, alignment: .leading)
@@ -222,7 +222,7 @@ struct WorkoutDetailView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Récupération cardiaque").font(.headline)
+                    Text("Récupération cardiaque").font(.system(size: 16, weight: .regular))
                     StatRow(label: "Après 1 min", value: workout.hrr1.map { "−\(Int($0)) bpm" } ?? "--")
                     StatRow(label: "Après 2 min", value: workout.hrr2.map { "−\(Int($0)) bpm" } ?? "--")
                     StatRow(label: "Après 5 min", value: workout.hrr5.map { "−\(Int($0)) bpm" } ?? "--")
@@ -245,7 +245,7 @@ struct WorkoutDetailView: View {
         }
     }
 
-    private func zoneColor(_ i: Int) -> Color { [Color.gray, Theme.recovery, .yellow, .orange, .red][i] }
+    private func zoneColor(_ i: Int) -> Color { [Color.gray, Theme.recovery, Theme.goldLight, Theme.caution, Theme.alert][i] }
 }
 
 // MARK: - Sleep debt + forecast cards, stress of the day
@@ -257,19 +257,19 @@ struct DebtForecastRow: View {
         let debt = engine.sleepDebt
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
-                Label("Dette de sommeil", systemImage: "bed.double").font(.caption.bold()).foregroundStyle(.secondary)
-                Text(debt.debtMin < 1 ? "Aucune" : Fmt.hours(debt.debtMin / 60)).font(.title3.bold())
+                Label("Dette de sommeil", systemImage: "bed.double").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                Text(debt.debtMin < 1 ? "Aucune" : Fmt.hours(debt.debtMin / 60)).font(.title3.weight(.medium))
                 Text("Besoin ce soir : \(Fmt.hours(debt.needTonightMin / 60))").font(.caption2).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .tintCard(Theme.sleep)
             VStack(alignment: .leading, spacing: 4) {
-                Label("Charge demain", systemImage: "sparkles").font(.caption.bold()).foregroundStyle(.secondary)
+                Label("Charge demain", systemImage: "sparkles").font(.caption.weight(.medium)).foregroundStyle(.secondary)
                 if let f = engine.forecast {
-                    Text(String(format: "%.0f ± %.0f", f.value, f.band)).font(.title3.bold())
+                    Text(String(format: "%.0f ± %.0f", f.value, f.band)).font(.title3.weight(.medium))
                     Text("si tu dors ~\(Fmt.hours(engine.plannedSleepHours))").font(.caption2).foregroundStyle(.secondary)
                 } else {
-                    Text("Calibrage").font(.title3.bold())
+                    Text("Calibrage").font(.title3.weight(.medium))
                     Text("5 nuits nécessaires").font(.caption2).foregroundStyle(.secondary)
                 }
             }
@@ -286,10 +286,10 @@ struct StressDayCard: View {
         let d = engine.todayLoad
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Label("Stress (indice de Baevsky)", systemImage: "waveform.path.ecg.rectangle").font(.headline)
+                Label("Stress (indice de Baevsky)", systemImage: "waveform.path.ecg.rectangle").font(.system(size: 16, weight: .regular))
                 Spacer()
                 if let s = d?.stressDay {
-                    Text(Stress.label(s)).font(.subheadline.bold()).foregroundStyle(Stress.color(s))
+                    Text(Stress.label(s)).font(.subheadline.weight(.medium)).foregroundStyle(Stress.color(s))
                 }
             }
             if let h = d?.stressHourly, h.contains(where: { $0 >= 0 }) {
@@ -333,13 +333,13 @@ struct JournalView: View {
                     Button { dayOffset += 1 } label: { Image(systemName: "chevron.left") }
                     Spacer()
                     Text(dayOffset == 0 ? "Aujourd'hui" : (dayOffset == 1 ? "Hier" : (DayKey.date(key).map { Fmt.day($0) } ?? key)))
-                        .font(.headline)
+                        .font(.system(size: 16, weight: .regular))
                     Spacer()
                     Button { dayOffset = max(0, dayOffset - 1) } label: { Image(systemName: "chevron.right") }.disabled(dayOffset == 0)
                 }
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Humeur").font(.headline)
+                    Text("Humeur").font(.system(size: 16, weight: .regular))
                     HStack {
                         ForEach(1...5, id: \.self) { m in
                             Button {
@@ -361,7 +361,7 @@ struct JournalView: View {
 
                 HStack {
                     TextField("Nouvelle habitude à suivre…", text: $newTag)
-                        .padding(10).background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
+                        .padding(10).background(SmokedGlass(radius: 12))
                     Button("Ajouter") { journal.addCustom(newTag); newTag = "" }.disabled(newTag.isEmpty)
                 }
 
@@ -377,7 +377,7 @@ struct JournalView: View {
 
     private func tagSection(_ title: String, _ tags: [String], _ day: JournalDay) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.headline)
+            Text(title).font(.system(size: 16, weight: .regular))
             FlowLayout(spacing: 8) {
                 ForEach(tags, id: \.self) { t in
                     let on = day.tags.contains(t)
@@ -443,7 +443,7 @@ struct InsightsView: View {
                     .font(.subheadline).foregroundStyle(.secondary)
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Tes habitudes").font(.title3.bold())
+                    Text("Tes habitudes").font(.title3.weight(.medium))
                     if effects.isEmpty {
                         Text("Remplis ton journal quelques semaines (onglet Journal) pour voir apparaître les effets.")
                             .font(.subheadline).foregroundStyle(.secondary)
@@ -451,20 +451,20 @@ struct InsightsView: View {
                     ForEach(effects.prefix(12)) { e in
                         HStack(alignment: .top, spacing: 10) {
                             Image(systemName: e.delta >= 0 ? "arrow.up.circle.fill" : "arrow.down.circle.fill")
-                                .foregroundStyle((e.delta >= 0) == (e.outcome != "FC au repos") ? Theme.recovery : .orange)
+                                .foregroundStyle((e.delta >= 0) == (e.outcome != "FC au repos") ? Theme.recovery : Theme.caution)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(e.sentence).font(.subheadline)
                                 Text(e.significant ? "Significatif" : (min(e.nWith, e.nWithout) < 5 ? "Pas encore assez de jours" : "Pas significatif"))
-                                    .font(.caption.bold()).foregroundStyle(e.significant ? Theme.recovery : .secondary)
+                                    .font(.caption.weight(.medium)).foregroundStyle(e.significant ? Theme.recovery : .secondary)
                             }
                         }
                         .padding(12)
-                        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+                        .background(SmokedGlass(radius: 16))
                     }
                 }
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Coût de tes séances").font(.title3.bold())
+                    Text("Coût de tes séances").font(.title3.weight(.medium))
                     if costs.isEmpty {
                         Text("Tague tes séances (Journal › Séances, ou sur chaque séance détectée). Après 3 séances d'un même type, tu verras combien elle coûte à ta Charge du lendemain.")
                             .font(.subheadline).foregroundStyle(.secondary)
@@ -472,22 +472,22 @@ struct InsightsView: View {
                     ForEach(costs) { c in
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(c.sport).font(.subheadline.bold())
+                                Text(c.sport).font(.subheadline.weight(.medium))
                                 Text("\(c.sessions) séances" + (c.daysToBaseline.map { " · retour à la normale en \($0) j" } ?? "")).font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
                             Text(String(format: "%@%.0f pts", c.cost > 0 ? "−" : "+", abs(c.cost)))
-                                .font(.headline).foregroundStyle(c.cost > 0 ? .orange : Theme.recovery)
+                                .font(.system(size: 16, weight: .regular)).foregroundStyle(c.cost > 0 ? Theme.caution : Theme.recovery)
                         }
                         .padding(12)
-                        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+                        .background(SmokedGlass(radius: 16))
                     }
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Humeur et Charge").font(.title3.bold())
+                    Text("Humeur et Charge").font(.title3.weight(.medium))
                     if let r = r {
-                        Text(String(format: "Corrélation : %.2f", r)).font(.headline)
+                        Text(String(format: "Corrélation : %.2f", r)).font(.system(size: 16, weight: .regular))
                         Text(abs(r) < 0.2 ? "Pas de lien net entre ton humeur et ta Charge." : (r > 0 ? "Quand ta Charge est haute, ton humeur l'est souvent aussi." : "Lien inverse : à surveiller."))
                             .font(.subheadline).foregroundStyle(.secondary)
                     } else {
@@ -552,7 +552,7 @@ struct CompareView: View {
                 .tintCard(.gray)
 
                 if let r = r {
-                    Text(String(format: "Corrélation : %.2f (%d jours en commun)", r, pairs.count)).font(.headline)
+                    Text(String(format: "Corrélation : %.2f (%d jours en commun)", r, pairs.count)).font(.system(size: 16, weight: .regular))
                     Text(abs(r) < 0.2 ? "Pas de lien net." : (abs(r) < 0.5 ? "Lien modéré." : "Lien fort.") + (r > 0 ? " Elles montent et descendent ensemble." : " Quand l'une monte, l'autre baisse."))
                         .font(.subheadline).foregroundStyle(.secondary)
                 } else {
@@ -573,7 +573,7 @@ struct CompareView: View {
             ForEach(catalog) { d in Button(d.title) { sel.wrappedValue = d.id } }
         } label: {
             Text(catalog.first { $0.id == sel.wrappedValue }?.title ?? "Choisir")
-                .font(.subheadline.bold()).lineLimit(1)
+                .font(.subheadline.weight(.medium)).lineLimit(1)
                 .padding(.horizontal, 12).padding(.vertical, 8)
                 .frame(maxWidth: .infinity)
                 .background(Capsule().fill(color.opacity(0.2)))
@@ -655,14 +655,14 @@ struct IntervalsView: View {
     var body: some View {
         VStack(spacing: 20) {
             if running {
-                Text("Série \(round) / \(rounds)").font(.headline).foregroundStyle(.secondary)
-                Text(inWork ? "EFFORT" : "RÉCUP").font(.system(size: 44, weight: .heavy, design: .rounded))
+                Text("Série \(round) / \(rounds)").font(.system(size: 16, weight: .regular)).foregroundStyle(.secondary)
+                Text(inWork ? "EFFORT" : "RÉCUP").font(.system(size: 44, weight: .light, design: .default))
                     .foregroundStyle(inWork ? Theme.heart : Theme.recovery)
                 Text("\(Int(ceil(remaining)))")
-                    .font(.system(size: 120, weight: .heavy, design: .rounded))
+                    .font(.system(size: 120, weight: .light, design: .default))
                     .monospacedDigit()
                     .contentTransition(.numericText())
-                HStack { BeatingHeart(bpm: polar.currentHR); Text(polar.currentHR.map { "\($0) bpm" } ?? "--").font(.title3.bold()) }
+                HStack { BeatingHeart(bpm: polar.currentHR); Text(polar.currentHR.map { "\($0) bpm" } ?? "--").font(.title3.weight(.medium)) }
                 Button("Arrêter") { running = false }.buttonStyle(ChromeButtonStyle()).controlSize(.large)
             } else {
                 HStack(spacing: 4) {
@@ -735,7 +735,7 @@ struct MoreSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Explorer").font(.title3.bold())
+            Text("Explorer").font(.title3.weight(.medium))
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 link("Journal", "book.fill", Theme.speed) { JournalView() }
                 link("Analyses", "lightbulb.fill", Theme.jump) { InsightsView() }
@@ -745,9 +745,9 @@ struct MoreSection: View {
                 link("Intervalles", "timer", Theme.heart) { IntervalsView() }
             }
             Button { showReport = true } label: {
-                Label("Rapport PDF à partager", systemImage: "doc.richtext").font(.subheadline.bold())
+                Label("Rapport PDF à partager", systemImage: "doc.richtext").font(.subheadline.weight(.medium))
                     .frame(maxWidth: .infinity).padding(14)
-                    .background(RoundedRectangle(cornerRadius: 18).fill(Theme.card))
+                    .background(SmokedGlass(radius: 18))
             }
             .buttonStyle(PressableStyle())
         }
@@ -758,11 +758,11 @@ struct MoreSection: View {
         NavigationLink { dest() } label: {
             HStack(spacing: 10) {
                 Image(systemName: icon).foregroundStyle(color)
-                Text(title).font(.subheadline.bold()).foregroundStyle(.primary)
+                Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.primary)
                 Spacer(minLength: 0)
             }
             .padding(14)
-            .background(RoundedRectangle(cornerRadius: 18).fill(Theme.card))
+            .background(SmokedGlass(radius: 18))
         }
         .buttonStyle(PressableStyle())
     }

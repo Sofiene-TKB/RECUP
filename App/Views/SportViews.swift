@@ -46,7 +46,7 @@ struct SportTile: View {
                 Image(systemName: sport.icon).font(.title3).foregroundStyle(Color.black.opacity(0.75))
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text(sport.title).font(.headline).foregroundStyle(.white)
+                Text(sport.title).font(.system(size: 16, weight: .regular)).foregroundStyle(.white)
                 Text(sport.usesGPS ? (sport.hasCourt ? "GPS · terrain · sauts" : "GPS · tracé") : (sport.countsJumps ? "Sauts · cardio" : "Cardio"))
                     .font(.caption2).foregroundStyle(.secondary)
             }
@@ -244,7 +244,7 @@ struct SportLiveView: View {
 
     @ViewBuilder private var live: some View {
         Text(Fmt.clock(rec.elapsed))
-            .font(.system(size: 58, weight: .ultraLight, design: .rounded))
+            .font(.system(size: 58, weight: .ultraLight, design: .default))
             .monospacedDigit()
             .foregroundStyle(Theme.goldLight)
             .contentTransition(.numericText())
@@ -317,7 +317,7 @@ struct LiveStat: View {
     let value: String
     var body: some View {
         VStack(spacing: 4) {
-            Text(value).font(.system(.title3, design: .rounded).weight(.light)).monospacedDigit()
+            Text(value).font(.system(.title3, design: .default).weight(.light)).monospacedDigit()
                 .foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.6)
                 .contentTransition(.numericText())
             Text(title).font(.caption2).tracking(1).textCase(.uppercase).foregroundStyle(.secondary).lineLimit(1)
@@ -353,7 +353,7 @@ struct SportSummaryContent: View {
                 Text(session.start.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute()))
                     .font(.subheadline).foregroundStyle(.secondary)
                 Text(Fmt.clock(session.duration))
-                    .font(.system(size: 44, weight: .ultraLight, design: .rounded)).monospacedDigit()
+                    .font(.system(size: 44, weight: .ultraLight, design: .default)).monospacedDigit()
                     .foregroundStyle(Theme.goldLight)
             }
             if session.beltImported == true {

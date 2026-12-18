@@ -23,21 +23,26 @@ struct TopBar: View {
             Button { showBelt = true } label: {
                 ZStack(alignment: .topTrailing) {
                     Image(systemName: "heart.text.square")
-                        .font(.title3)
+                        .font(.system(size: 17, weight: .regular))
+                        .foregroundStyle(Theme.ink)
                         .frame(width: 42, height: 42)
-                        .background(Circle().fill(Theme.card))
+                        .background(MachinedDisc().shadow(color: .black.opacity(0.6), radius: 5, y: 3))
+                        .overlay(Circle().stroke(LinearGradient(colors: [.white, Theme.chromeDark], startPoint: .top, endPoint: .bottom), lineWidth: 0.6))
                     Circle().fill(polar.quality.color).frame(width: 11, height: 11)
-                        .overlay(Circle().stroke(Color(.systemBackground), lineWidth: 2))
+                        .overlay(Circle().stroke(Theme.obsidian, lineWidth: 2))
                 }
             }
             .buttonStyle(PressableStyle())
             Spacer()
-            Text("R É C U P").font(.subheadline.bold()).tracking(4).foregroundStyle(.white.opacity(0.85))
+            Text("RÉCUP").font(.system(size: 13, weight: .medium)).tracking(7).foregroundStyle(Theme.goldGradient)
             Spacer()
             Button { showSettings = true } label: {
-                Image(systemName: "person.crop.circle.fill")
-                    .font(.system(size: 34))
-                    .foregroundStyle(Theme.decel)
+                Image(systemName: "person.fill")
+                    .font(.system(size: 16))
+                    .foregroundStyle(Theme.ink)
+                    .frame(width: 42, height: 42)
+                    .background(MachinedDisc().shadow(color: .black.opacity(0.6), radius: 5, y: 3))
+                    .overlay(Circle().stroke(LinearGradient(colors: [.white, Theme.chromeDark], startPoint: .top, endPoint: .bottom), lineWidth: 0.6))
             }
             .buttonStyle(PressableStyle())
         }
@@ -72,7 +77,7 @@ struct TodayView: View {
                     TopBar(showSettings: $showSettings, showBelt: $showBelt)
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Aujourd'hui").font(.largeTitle.bold()).foregroundStyle(.white)
+                        Text("Aujourd'hui").font(.system(size: 34, weight: .thin)).foregroundStyle(.white)
                         Text(Date().formatted(.dateTime.weekday(.wide).day().month(.wide)).capitalized)
                             .font(.subheadline).foregroundStyle(.white.opacity(0.8))
                     }
@@ -89,12 +94,12 @@ struct TodayView: View {
                     DebtForecastRow().padding(.horizontal)
 
                     HStack {
-                        Text("Tes tuiles").font(.title2.bold())
+                        Text("Tes tuiles").font(.system(size: 22, weight: .light))
                         Spacer()
                         Button { showEdit = true } label: {
-                            Label("Modifier", systemImage: "pencil").font(.subheadline.bold())
+                            Label("Modifier", systemImage: "pencil").font(.subheadline.weight(.medium))
                                 .padding(.horizontal, 12).padding(.vertical, 7)
-                                .background(Capsule().fill(Theme.card))
+                                .background(RecessedWell(shape: Capsule()))
                         }
                         .buttonStyle(PressableStyle())
                     }
@@ -161,13 +166,11 @@ struct TodayView: View {
     private func actionButton(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: icon)
-                .font(.subheadline.bold())
+                .font(.subheadline.weight(.medium))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
-                .background(Capsule().fill(Theme.speed.opacity(0.18)))
-                .foregroundStyle(Theme.speed)
         }
-        .buttonStyle(PressableStyle())
+        .buttonStyle(ChromeButtonStyle())
     }
 }
 
@@ -193,7 +196,7 @@ struct CardioRing: View {
             }
         }
         .frame(width: 170, height: 170)
-        .background(Circle().fill(Theme.card))
+        .background(RecessedWell(shape: Circle()))
     }
 }
 
@@ -223,7 +226,7 @@ struct ActionChip: View {
     var body: some View {
         Label(title, systemImage: icon).font(.subheadline)
             .padding(.horizontal, 12).padding(.vertical, 9)
-            .background(Capsule().fill(Theme.card))
+            .background(RecessedWell(shape: Capsule()))
     }
 }
 
@@ -231,11 +234,11 @@ struct ExpiryBanner: View {
     let date: Date
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.caution)
             Text("La signature expire le \(date.formatted(date: .abbreviated, time: .shortened)). Réinstalle Récup avec iloader.")
                 .font(.footnote)
         }
-        .tintCard(.orange)
+        .tintCard(Theme.caution)
     }
 }
 
@@ -251,7 +254,7 @@ struct BeltPill: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(polar.currentHR.map { "\($0)" } ?? "--")
-                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .font(.system(size: 28, weight: .light, design: .default))
                         .contentTransition(.numericText())
                         .animation(.snappy, value: polar.currentHR)
                     Text("bpm").font(.caption).foregroundStyle(.secondary)
@@ -263,7 +266,7 @@ struct BeltPill: View {
                     Circle().fill(q.color).frame(width: 8, height: 8)
                     Text(q.text).font(.caption).foregroundStyle(.secondary)
                     if let b = polar.battery {
-                        Text("· \(b) %").font(.caption).foregroundStyle(b > 20 ? Color.secondary : Color.orange)
+                        Text("· \(b) %").font(.caption).foregroundStyle(b > 20 ? Color.secondary : Theme.caution)
                     }
                 }
             }
@@ -271,7 +274,7 @@ struct BeltPill: View {
             if Prefs.deviceId != nil {
                 if pausedUntil > Date().timeIntervalSince1970 {
                     Button { SignalGuard.shared.resume() } label: {
-                        Label("Reprendre", systemImage: "play.fill").font(.caption.bold())
+                        Label("Reprendre", systemImage: "play.fill").font(.caption.weight(.medium))
                     }
                     .buttonStyle(ChromeButtonStyle())
                 } else {
@@ -319,7 +322,7 @@ struct CoachTeaser: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Image(systemName: "sparkles").foregroundStyle(Theme.speed)
-                Text("Coach").font(.headline)
+                Text("Coach").font(.system(size: 16, weight: .regular))
                 Spacer()
                 if recaps.generating.contains(.day) { ProgressView() }
             }
@@ -338,10 +341,10 @@ struct ResilienceCard: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Image(systemName: "shield.lefthalf.filled").foregroundStyle(Theme.decel)
-                Text("Résilience").font(.headline)
+                Text("Résilience").font(.system(size: 16, weight: .regular))
                 Spacer()
                 if let r = engine.resilience {
-                    Text(r.label).font(.headline).foregroundStyle(resilienceColor(r.label))
+                    Text(r.label).font(.system(size: 16, weight: .regular)).foregroundStyle(resilienceColor(r.label))
                 }
             }
             if let r = engine.resilience {
@@ -358,7 +361,7 @@ struct ResilienceCard: View {
     private func row(_ v: Int, _ title: String, _ detail: String) -> some View {
         HStack {
             TrendSymbol(value: v)
-            Text(title).font(.subheadline.bold())
+            Text(title).font(.subheadline.weight(.medium))
             Spacer()
             Text(detail).font(.caption).foregroundStyle(.secondary)
         }
@@ -376,7 +379,7 @@ struct TimelineSection: View {
     var body: some View {
         let events = TimelineStore.day(key, engine: engine, tests: tests, logs: logs)
         VStack(alignment: .leading, spacing: 10) {
-            Text("Fil du jour").font(.title3.bold())
+            Text("Fil du jour").font(.title3.weight(.medium))
             if events.isEmpty {
                 Text("Ta nuit, tes séances détectées, tes tests et tes saisies apparaîtront ici.")
                     .font(.subheadline).foregroundStyle(.secondary)
@@ -389,13 +392,13 @@ struct TimelineSection: View {
                         .background(Circle().fill(e.color.opacity(0.15)))
                     VStack(alignment: .leading, spacing: 3) {
                         Text(Fmt.time(e.date)).font(.caption).foregroundStyle(.secondary)
-                        Text(e.title).font(.subheadline.bold())
+                        Text(e.title).font(.subheadline.weight(.medium))
                         Text(e.detail).font(.subheadline).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
                 }
                 .padding(12)
-                .background(RoundedRectangle(cornerRadius: 18).fill(Theme.card))
+                .background(SmokedGlass(radius: 18))
             }
         }
     }
@@ -426,7 +429,7 @@ struct EditTilesView: View {
                                 Text(d.title)
                                 Spacer()
                                 Button { withAnimation { selected.removeAll { $0 == id } } } label: {
-                                    Image(systemName: "minus.circle.fill").foregroundStyle(.red)
+                                    Image(systemName: "minus.circle.fill").foregroundStyle(Theme.alert)
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -444,7 +447,7 @@ struct EditTilesView: View {
                                     Text(d.title)
                                     Spacer()
                                     Button { withAnimation { selected.append(d.id) } } label: {
-                                        Image(systemName: "plus.circle.fill").foregroundStyle(.green)
+                                        Image(systemName: "plus.circle.fill").foregroundStyle(Theme.good)
                                     }
                                     .buttonStyle(.plain)
                                 }

@@ -34,7 +34,7 @@ struct MetricDetailView: View {
                 .sensoryFeedback(.selection, trigger: period)
 
                 HStack {
-                    Text(period.label(offset: offset)).font(.subheadline.bold())
+                    Text(period.label(offset: offset)).font(.subheadline.weight(.medium))
                     Spacer()
                     navButton("chevron.left") { offset += 1 }
                     navButton("chevron.right") { offset = max(0, offset - 1) }.disabled(offset == 0)
@@ -50,7 +50,7 @@ struct MetricDetailView: View {
                 if def.id == "sleep" || def.id == "sleepScore" || def.id == "deep" || def.id == "rem" {
                     NavigationLink { NightView() } label: {
                         Label("Phases et détail de chaque nuit", systemImage: "moon.stars.fill")
-                            .font(.subheadline.bold())
+                            .font(.subheadline.weight(.medium))
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .tintCard(Theme.sleep)
                     }
@@ -59,7 +59,7 @@ struct MetricDetailView: View {
                 if def.area == .respiration {
                     NavigationLink { RespirationView() } label: {
                         Label("Étude de ta respiration", systemImage: "wind")
-                            .font(.subheadline.bold())
+                            .font(.subheadline.weight(.medium))
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .tintCard(Theme.speed)
                     }
@@ -69,7 +69,7 @@ struct MetricDetailView: View {
                 breakdown
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("À propos : \(def.title.lowercased())").font(.headline)
+                    Text("À propos : \(def.title.lowercased())").font(.system(size: 16, weight: .regular))
                     Text(def.explanation).font(.subheadline).foregroundStyle(.secondary)
                     if def.area == .sleep || def.area == .respiration || def.area == .vitals || def.area == .heart {
                         Label("Fonction de bien-être et de sport, pas destinée à diagnostiquer ou traiter une maladie.", systemImage: "info.circle")
@@ -100,9 +100,9 @@ struct MetricDetailView: View {
     private func navButton(_ icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.subheadline.bold())
+                .font(.subheadline.weight(.medium))
                 .frame(width: 34, height: 34)
-                .background(Circle().fill(Theme.card))
+                .background(RecessedWell(shape: Circle()))
         }
         .buttonStyle(PressableStyle())
     }
@@ -124,7 +124,7 @@ struct MetricDetailView: View {
         return VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(shownValue.map { def.format($0) } ?? "Aucune donnée")
-                    .font(.system(size: shownValue == nil ? 34 : 50, weight: .bold, design: .rounded))
+                    .font(.system(size: shownValue == nil ? 34 : 50, weight: .light, design: .default))
                     .contentTransition(.numericText())
                 if shownValue != nil {
                     Text(def.unit + (selectedPoint == nil && period != .day ? " (\(def.summaryLabel))" : ""))
@@ -166,7 +166,7 @@ struct MetricDetailView: View {
                 Text("Pas de données").font(.subheadline).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(RoundedRectangle(cornerRadius: 20).fill(Theme.card))
+            .background(SmokedGlass(radius: 20))
         } else {
             Chart {
                 if let g = def.goal, period != .day {
@@ -237,7 +237,7 @@ struct MetricDetailView: View {
         return VStack(alignment: .leading, spacing: 8) {
             if !keys.isEmpty && period != .day {
                 HStack {
-                    Text(period.label(offset: offset)).font(.headline)
+                    Text(period.label(offset: offset)).font(.system(size: 16, weight: .regular))
                     Spacer()
                     Text(def.aggregation == .sum ? "Total" : (def.aggregation == .mean ? "Moyenne" : def.summaryLabel.capitalized))
                         .font(.subheadline).foregroundStyle(.secondary)
@@ -247,10 +247,10 @@ struct MetricDetailView: View {
                     HStack {
                         Text(rowLabel(k)).font(.subheadline)
                         Spacer()
-                        Text("\(def.format(v)) \(def.unit)").font(.subheadline.bold())
+                        Text("\(def.format(v)) \(def.unit)").font(.subheadline.weight(.medium))
                     }
                     .padding(.horizontal, 14).padding(.vertical, 12)
-                    .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
+                    .background(SmokedGlass(radius: 14))
                 }
             }
         }
@@ -286,14 +286,14 @@ struct MetricTile: View {
         let hasData = last != nil
         VStack(alignment: .leading, spacing: expanded ? 8 : 4) {
             HStack(spacing: 6) {
-                Image(systemName: def.icon).font(.caption.bold()).foregroundStyle(hasData ? def.color : .secondary)
-                Text(def.title).font(.caption.bold()).foregroundStyle(.secondary).lineLimit(1)
+                Image(systemName: def.icon).font(.caption.weight(.medium)).foregroundStyle(hasData ? def.color : .secondary)
+                Text(def.title).font(.caption.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 0)
             }
             if let l = last {
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                     Text(def.format(l.value))
-                        .font(.system(size: expanded ? 30 : 22, weight: .bold, design: .rounded))
+                        .font(.system(size: expanded ? 30 : 22, weight: .light, design: .default))
                         .contentTransition(.numericText())
                     Text(def.unit).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                 }
@@ -301,7 +301,7 @@ struct MetricTile: View {
                     Text(Fmt.day(l.date)).font(.caption2).foregroundStyle(.secondary)
                 }
             } else {
-                Text("Aucune donnée").font(.system(size: expanded ? 22 : 17, weight: .semibold, design: .rounded))
+                Text("Aucune donnée").font(.system(size: expanded ? 22 : 17, weight: .semibold, design: .default))
                     .foregroundStyle(.secondary)
             }
             if expanded {
@@ -310,17 +310,7 @@ struct MetricTile: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, minHeight: expanded ? 150 : 76, alignment: .topLeading)
-        .background(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.black.opacity(0.4)))
-                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(hasData ? def.color.opacity(0.10) : Color.clear))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(Theme.hairline, lineWidth: 0.8)
-        )
-        .shadow(color: .black.opacity(0.45), radius: 10, y: 6)
+        .background(SmokedGlass(radius: 20))
     }
 }
 

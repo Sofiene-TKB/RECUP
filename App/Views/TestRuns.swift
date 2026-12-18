@@ -42,7 +42,7 @@ struct BeltJumpListener: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: polar.accActive && polar.highRate ? "dot.radiowaves.left.and.right" : "hourglass")
-                .foregroundStyle(polar.accActive && polar.highRate ? Color.green : Color.orange)
+                .foregroundStyle(polar.accActive && polar.highRate ? Theme.good : Theme.caution)
                 .symbolEffect(.variableColor.iterative, options: .repeating, isActive: polar.accActive)
             Text(polar.state != .connected ? "Connecte la ceinture d'abord (Réglages)."
                  : (polar.accActive && polar.highRate ? "Prêt : saute ! Les sauts sont détectés automatiquement." : "Passage de la ceinture en mode 200 Hz…"))
@@ -50,7 +50,7 @@ struct BeltJumpListener: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
+        .background(SmokedGlass(radius: 14))
         .onAppear {
             detector.reset()
             detector.onJump = { j in
@@ -158,13 +158,13 @@ struct JumpRunView: View {
 
                 if !attempts.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Essais").font(.headline)
+                        Text("Essais").font(.system(size: 16, weight: .regular))
                         ForEach(Array(attempts.enumerated()), id: \.element.id) { i, a in
                             HStack {
                                 Text("#\(i + 1)").foregroundStyle(.secondary)
-                                Text(String(format: "%.1f cm", a.height * 100)).font(.headline)
+                                Text(String(format: "%.1f cm", a.height * 100)).font(.system(size: 16, weight: .regular))
                                 if let c = a.contact { Text(String(format: "· contact %.0f ms", c * 1000)).font(.caption) }
-                                if let r = a.rsi { Text(String(format: "· RSI %.2f", r)).font(.caption.bold()) }
+                                if let r = a.rsi { Text(String(format: "· RSI %.2f", r)).font(.caption.weight(.medium)) }
                                 if let s = a.speed { Text(String(format: "· %.2f m/s", s)).font(.caption) }
                                 Spacer()
                                 if a.id == best?.id { Image(systemName: "star.fill").foregroundStyle(Theme.jump) }
@@ -184,7 +184,7 @@ struct JumpRunView: View {
                         Label("Enregistrer le meilleur essai", systemImage: "checkmark.circle.fill").frame(maxWidth: .infinity)
                     }
                     .buttonStyle(GoldButtonStyle())
-                    .tint(.green)
+                    .tint(Theme.good)
                     .controlSize(.large)
                     .disabled(best == nil)
                 }
@@ -242,7 +242,7 @@ struct JumpRunView: View {
 
     private func approachSummary(_ b: Attempt) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Conversion élan → hauteur").font(.headline)
+            Text("Conversion élan → hauteur").font(.system(size: 16, weight: .regular))
             if let ref = referenceCMJ {
                 StatRow(label: "Gain vs ton CMJ", value: String(format: "× %.2f", b.height / ref))
                 if let s = b.speed, let c = Biomech.conversion(approachHeight: b.height, standingHeight: ref, approachSpeed: s) {
@@ -362,7 +362,7 @@ struct FVJumpRunView: View {
                                 .keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 70)
                             Text("cm")
                         } else {
-                            Text(row.height.map { String(format: "%.1f cm", $0) } ?? "--").font(.headline)
+                            Text(row.height.map { String(format: "%.1f cm", $0) } ?? "--").font(.system(size: 16, weight: .regular))
                             Button {
                                 if method == .belt {
                                     listeningRow = listeningRow == row.id ? nil : row.id
@@ -375,7 +375,7 @@ struct FVJumpRunView: View {
                                       : "video.fill")
                             }
                             .buttonStyle(ChromeButtonStyle())
-                            .tint(listeningRow == row.id ? .red : Theme.power)
+                            .tint(listeningRow == row.id ? Theme.alert : Theme.power)
                         }
                     }
                     .padding(12)
@@ -396,10 +396,10 @@ struct FVJumpRunView: View {
                         StatRow(label: "Pmax", value: String(format: "%.1f W/kg", p.Pmax))
                         StatRow(label: "Profil / optimal", value: String(format: "%.0f %%", p.ratio))
                         StatRow(label: "Déficit (FVimb)", value: String(format: "%.0f %%", p.imbalance))
-                        Text(p.orientation).font(.headline)
+                        Text(p.orientation).font(.system(size: 16, weight: .regular))
                         Text(p.advice).font(.subheadline).foregroundStyle(.secondary)
                         if p.r2 < 0.9 {
-                            Text("R² faible : refais un essai sur la charge qui semble fausse.").font(.caption).foregroundStyle(.orange)
+                            Text("R² faible : refais un essai sur la charge qui semble fausse.").font(.caption).foregroundStyle(Theme.caution)
                         }
                     }
                     .tintCard(Theme.power)
@@ -408,7 +408,7 @@ struct FVJumpRunView: View {
                         Label("Enregistrer le profil", systemImage: "checkmark.circle.fill").frame(maxWidth: .infinity)
                     }
                     .buttonStyle(GoldButtonStyle())
-                    .tint(.green)
+                    .tint(Theme.good)
                     .controlSize(.large)
                 } else {
                     Text("Mesure au moins 2 charges différentes pour calculer ton profil.")
@@ -509,7 +509,7 @@ struct SprintRunView: View {
                         Label("Enregistrer", systemImage: "checkmark.circle.fill").frame(maxWidth: .infinity)
                     }
                     .buttonStyle(GoldButtonStyle())
-                    .tint(.green)
+                    .tint(Theme.good)
                     .controlSize(.large)
                 }
             }
@@ -576,7 +576,7 @@ struct RuffierRunView: View {
             HStack {
                 BeatingHeart(bpm: polar.currentHR)
                 Text(polar.currentHR.map { "\($0) bpm" } ?? "Ceinture non connectée")
-                    .font(.title3.bold()).contentTransition(.numericText())
+                    .font(.title3.weight(.medium)).contentTransition(.numericText())
             }
 
             Spacer()
@@ -596,14 +596,14 @@ struct RuffierRunView: View {
                 if let r = result {
                     VStack(spacing: 10) {
                         Text(String(format: "%.1f", r.ruffier))
-                            .font(.system(size: 72, weight: .bold, design: .rounded))
+                            .font(.system(size: 72, weight: .light, design: .default))
                             .foregroundStyle(Theme.heart)
-                        Text("Indice de Ruffier · \(Biomech.ruffierLabel(r.ruffier))").font(.headline)
+                        Text("Indice de Ruffier · \(Biomech.ruffierLabel(r.ruffier))").font(.system(size: 16, weight: .regular))
                         Text(String(format: "P0 %.0f · P1 %.0f · P2 %.0f bpm · Dickson %.1f", r.p0, r.p1, r.p2, r.dickson))
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     Button { save() } label: { Label("Enregistrer", systemImage: "checkmark.circle.fill").frame(maxWidth: .infinity) }
-                        .buttonStyle(GoldButtonStyle()).tint(.green).controlSize(.large)
+                        .buttonStyle(GoldButtonStyle()).tint(Theme.good).controlSize(.large)
                 } else {
                     Text("Pas assez de mesures de FC : vérifie la ceinture et recommence.").multilineTextAlignment(.center)
                     Button("Recommencer") { reset() }.buttonStyle(ChromeButtonStyle())
@@ -623,11 +623,11 @@ struct RuffierRunView: View {
                     .stroke(Theme.heart, style: StrokeStyle(lineWidth: 14, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 Text("\(max(0, Int(ceil(total - elapsed))))")
-                    .font(.system(size: 64, weight: .bold, design: .rounded))
+                    .font(.system(size: 64, weight: .light, design: .default))
                     .contentTransition(.numericText())
             }
             .frame(width: 220, height: 220)
-            Text(title).font(.title2.bold())
+            Text(title).font(.system(size: 22, weight: .light))
             Text(subtitle).foregroundStyle(.secondary)
         }
     }
@@ -706,7 +706,7 @@ struct CooperRunView: View {
             VStack(spacing: 20) {
                 if !finished {
                     Text(String(format: "%02d:%02d", Int(remaining) / 60, Int(remaining) % 60))
-                        .font(.system(size: 80, weight: .bold, design: .rounded))
+                        .font(.system(size: 80, weight: .light, design: .default))
                         .monospacedDigit()
                         .contentTransition(.numericText())
                     HStack {
@@ -724,7 +724,7 @@ struct CooperRunView: View {
                     }
                     Text("L'iPhone vibre à la fin. Laisse l'app ouverte pendant la course.").font(.caption).foregroundStyle(.secondary)
                 } else {
-                    Text("Distance parcourue").font(.headline)
+                    Text("Distance parcourue").font(.system(size: 16, weight: .regular))
                     HStack {
                         TextField("mètres", value: $distance, format: .number)
                             .keyboardType(.numberPad).font(.title).multilineTextAlignment(.center)
@@ -732,14 +732,14 @@ struct CooperRunView: View {
                     }
                     if let d = distance, d > 600 {
                         Text(String(format: "%.1f", Biomech.cooperVO2(distance: d)))
-                            .font(.system(size: 64, weight: .bold, design: .rounded)).foregroundStyle(Theme.heart)
+                            .font(.system(size: 64, weight: .light, design: .default)).foregroundStyle(Theme.heart)
                         Text("VO2max (ml/kg/min)").foregroundStyle(.secondary)
                     }
                     if let m = maxHR, m > Prefs.hrMax {
                         Toggle("Utiliser \(Int(m)) bpm comme FC max", isOn: $useAsHRMax)
                     }
                     Button { save() } label: { Label("Enregistrer", systemImage: "checkmark.circle.fill").frame(maxWidth: .infinity) }
-                        .buttonStyle(GoldButtonStyle()).tint(.green).controlSize(.large)
+                        .buttonStyle(GoldButtonStyle()).tint(Theme.good).controlSize(.large)
                         .disabled((distance ?? 0) <= 600)
                 }
             }
@@ -828,13 +828,13 @@ struct BrakingRunView: View {
                 if let a = decel {
                     VStack(spacing: 6) {
                         Text(String(format: "%.1f m/s²", a))
-                            .font(.system(size: 56, weight: .bold, design: .rounded)).foregroundStyle(Theme.decel)
+                            .font(.system(size: 56, weight: .light, design: .default)).foregroundStyle(Theme.decel)
                         Text(String(format: "soit %.2f g de freinage moyen", a / Biomech.g)).foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity)
 
                     Button { save(a) } label: { Label("Enregistrer", systemImage: "checkmark.circle.fill").frame(maxWidth: .infinity) }
-                        .buttonStyle(GoldButtonStyle()).tint(.green).controlSize(.large)
+                        .buttonStyle(GoldButtonStyle()).tint(Theme.good).controlSize(.large)
                 }
             }
             .padding()
