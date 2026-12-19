@@ -237,7 +237,7 @@ final class PolarService: ObservableObject {
                 var chosen: [PolarSensorSetting.SettingType: UInt32] = [:]
                 for (key, values) in available.settings {
                     switch key {
-                    case .sampleRate: chosen[key] = fast ? values.max() : values.min()
+                    case .sampleRate: chosen[key] = fast ? values.max() : (values.filter { $0 >= 50 }.min() ?? values.max())   // 50 Hz: small packets, breath shown without delay
                     case .range: chosen[key] = fast ? values.max() : (values.contains(4) ? 4 : values.min())
                     default: chosen[key] = values.max()
                     }

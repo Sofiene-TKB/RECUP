@@ -50,6 +50,8 @@ final class LiveBody {
     private var rsaVar = 4.0
     private var rsaStarted = false
     private(set) var rsaValue = 0.0
+    private var rsaSlope = 0.0
+    private var rsaWall = 0.0
     private var rsaTime = Date.distantPast
     private var rsaLastUp: Double?
     private var rsaWasUp = false
@@ -67,7 +69,10 @@ final class LiveBody {
         let d = rsaFast - rsaBase
         rsaVar += (d * d - rsaVar) * aVar
         let sd = max(rsaVar.squareRoot(), 0.6)
-        rsaValue = max(-1, min(1, d / (1.5 * sd)))
+        let newRsa = max(-1, min(1, d / (1.5 * sd)))
+        rsaSlope += ((newRsa - rsaValue) / dt - rsaSlope) * 0.6
+        rsaValue = newRsa
+        rsaWall = t
         rsaTime = Date()
         // rate from the heart when the chest is not readable
         if rsaValue > 0.2 && !rsaWasUp {
@@ -126,11 +131,21 @@ final class LiveBody {
     private var hrHist: [(Double, Double)] = []
     private var lastPolarityCheck = 0.0
     private var accDecim = 0
+    // latency compensation: sensor clock -> phone clock, and the slope of the signal
+    private var clockOffset: Double?          // wall − sensor, the smallest seen (freshest sample)
+    private var lastSensorT = 0.0
+    private(set) var breathSlope = 0.0         // d(breathValue)/dt, per second
+    private var prevValue = 0.0
 
     /// t in seconds (sensor clock), x/y/z in mG — called for every accelerometer sample
     func acc(t: Double, x: Double, y: Double, z: Double) {
         // work at ~12 Hz whatever the sensor rate
-        if let lt = lastT, t < lt - 1 { lastT = nil }              // the stream restarted: clock went back
+        if let lt = lastT, t < lt - 1 { lastT = nil; clockOffset = nil }   // the stream restarted: clock went back
+        let wall = Date().timeIntervalSince1970
+        let off = wall - t
+        // keep the smallest offset (the sample that arrived fastest); let it creep up slowly for clock drift
+        clockOffset = clockOffset.map { min($0 + 0.0005, off) } ?? off
+        lastSensorT = t
         if let lt = lastT, t - lt < 0.08 { return }
         let dt = min(0.5, max(0.02, lastT.map { t - $0 } ?? 0.08))
         lastT = t
@@ -161,7 +176,10 @@ final class LiveBody {
         sigVar += (sig * sig - sigVar) * aVar
         let sd = max(sigVar.squareRoot(), 0.8)
         let target = max(-1, min(1, polarity * sig / (1.6 * sd)))
-        breathValue += (target - breathValue) * 0.5
+        prevValue = breathValue
+        breathValue = target
+        let inst = (breathValue - prevValue) / dt
+        breathSlope += (inst - breathSlope) * 0.6
         lastSample = Date()
 
         // rate
@@ -219,30 +237,43 @@ final class LiveBody {
         return .none
     }
 
-    /// Current breath position without smoothing state (safe to read from the 3D render loop)
-    func breathTarget() -> Double {
+    /// Where the breath is NOW, not when the last sample was taken.
+    /// The sensor arrives in packets and the filters add a small delay: the breath being almost a sine,
+    /// it is pushed forward by that delay with its slope (v·cos ωL + v′/ω · sin ωL).
+    private func predicted(at date: Date) -> Double {
+        let f = max(0.08, min(0.6, (breathRate ?? 15) / 60))        // breathing frequency, Hz
+        let w = 2 * Double.pi * f
+        let now = date.timeIntervalSince1970
+        var v: Double, dv: Double, age: Double, filterPhase: Double
         switch source {
-        case .chest: return breathValue
-        case .heart: return rsaValue
-        case .none: return 0
+        case .chest:
+            v = breathValue; dv = breathSlope
+            age = now - (lastSensorT + (clockOffset ?? 0))
+            // low-pass 0.7 Hz delays, baseline 0.08 Hz advances
+            filterPhase = atan(f / 0.7) - atan(0.08 / f)
+        case .heart:
+            v = rsaValue; dv = rsaSlope
+            age = now - rsaWall
+            filterPhase = atan(f / 0.5) - atan(0.07 / f)
+        case .none:
+            return 0
         }
+        age = max(0, min(2.5, age))
+        let phase = w * age + max(0, filterPhase)
+        let p = v * cos(phase) + dv / w * sin(phase)
+        return max(-1, min(1, p))
     }
 
-    private var shown = 0.0
-    private var shownAt = Date.distantPast
+    /// Current breath position without smoothing state (safe to read from the 3D render loop)
+    func breathTarget() -> Double { predicted(at: Date()) }
 
     /// −1 (end of exhale) … 1 (end of inhale), always from your own body; 0 and still when nothing is received
     func breath(at date: Date) -> Double {
-        let target: Double
-        switch source {
-        case .chest: target = breathValue
-        case .heart: target = rsaValue
-        case .none: target = 0
-        }
-        // smooth between samples so the motion stays fluid at 60–120 images per second
+        let target = predicted(at: date)
+        // the prediction already moves between packets; only a light touch against jitter
         let dt = min(0.1, max(0, date.timeIntervalSince(shownAt)))
         shownAt = date
-        shown += (target - shown) * min(1, dt * 6)
+        shown += (target - shown) * min(1, dt * 20)
         return shown
     }
 }
