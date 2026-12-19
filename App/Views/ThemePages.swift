@@ -7,7 +7,7 @@ struct ThemePage: View {
     var body: some View {
         switch kind {
         case .recovery: RecoveryPage()
-        case .heart: HeartPage()
+        case .heart: HeartWorldPage()
         case .breath: BreathPage()
         case .sleep: SleepPage()
         case .effort: EffortPage()
@@ -142,6 +142,11 @@ struct RecoveryPage: View {
                 Text(charge.map { "Fiabilité : \($0.confidence.rawValue)" } ?? "Calibrage en cours")
                     .font(.system(size: 12, weight: .light)).foregroundStyle(Theme.chrome.opacity(0.8))
                 DayReadCard()
+                LuxHeader(title: "Système nerveux")
+                HRVMeasureCard()
+                StressDayCard()
+                OrthostaticCard()
+                MetricLinkRow(id: "hrv", title: "Variabilité (VFC)", icon: "waveform")
                 whatIf
                 LuxHeader(title: "Bilan")
                 VStack(spacing: 12) {
@@ -169,7 +174,7 @@ struct RecoveryPage: View {
             .padding()
         }
         .themed(.recovery)
-        .navigationTitle("Récupération")
+        .navigationTitle("Nerfs et récupération")
         .sheet(isPresented: $showBoard) { TodayView() }
         .sheet(isPresented: $showData) { HealthView() }
     }
