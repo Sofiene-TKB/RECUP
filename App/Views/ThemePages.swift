@@ -9,11 +9,11 @@ struct ThemePage: View {
         case .recovery: NervesWorldPage()
         case .heart: HeartWorldPage()
         case .breath: BreathWorldPage()
-        case .sleep: SleepPage()
+        case .sleep: SleepWorldPage()
         case .effort: PhysiqueWorldPage()
-        case .performance: PerformancePage()
+        case .performance: PerformanceWorldPage()
         case .coach: CoachView().themed(.coach).navigationTitle("Grimoire")
-        case .nutrition: NutritionPage()
+        case .nutrition: NutritionWorldPage()
         }
     }
 }

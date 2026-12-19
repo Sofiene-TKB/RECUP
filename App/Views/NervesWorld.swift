@@ -109,6 +109,7 @@ struct NervesWorldPage: View {
         let defs = Metrics.catalog(engine: engine, tests: tests)
         ScrollView {
             VStack(spacing: 18) {
+                VesselHero(kind: .recovery, level: 0.2 + 0.7 * st.balance, height: 250, scale: 0.4)
                 VStack(spacing: 6) {
                     Text(st.live ? "En direct" : "Ce matin, d'après ta nuit").font(.system(size: 12, weight: .light)).foregroundStyle(.white.opacity(0.7))
                     Text(st.word).font(.system(size: 40, weight: .thin, design: .serif)).foregroundStyle(ncol(nmix(nmix(warm, cool, st.balance), nWhite, 0.25)))
@@ -191,90 +192,266 @@ struct NervesWorldPage: View {
     }
 }
 
-/// Breathe slowly with the nectar; watch your nervous system tip towards calm, live from the strap
+/// Measures of the vagus at work, from the beats of the strap
+enum VagalMeter {
+    static func hr(since t0: Double, until t1: Double = .infinity) -> [(Double, Double)] {
+        LiveBody.shared.rrHist.filter { $0.0 >= t0 && $0.0 <= t1 && $0.1 > 300 && $0.1 < 2000 }.map { ($0.0, 60000 / $0.1) }
+    }
+    static func rmssd(from t0: Double, to t1: Double) -> Double? {
+        let rr = LiveBody.shared.rrHist.filter { $0.0 >= t0 && $0.0 <= t1 }.map { $0.1 }
+        guard rr.count >= 20 else { return nil }
+        var s = 0.0, n = 0
+        for i in 1..<rr.count { let d = rr[i] - rr[i - 1]; if abs(d) < 200 { s += d * d; n += 1 } }
+        return n >= 15 ? (s / Double(n)).squareRoot() : nil
+    }
+    /// Respiratory sinus arrhythmia: how much the heart speeds up and slows down within each breath (bpm)
+    static func rsa(from t0: Double, to t1: Double, cycle: Double = 10) -> Double? {
+        let s = hr(since: t0, until: t1)
+        guard s.count >= 12 else { return nil }
+        var amps: [Double] = []
+        var w = t0
+        while w + cycle <= t1 {
+            let seg = s.filter { $0.0 >= w && $0.0 < w + cycle }.map { $0.1 }
+            if seg.count >= 5, let lo = seg.min(), let hi = seg.max() { amps.append(hi - lo) }
+            w += cycle
+        }
+        guard !amps.isEmpty else { return nil }
+        return amps.sorted()[amps.count / 2]
+    }
+    /// 0…1: how well the heart follows the guided breath over the last 30 s (best lag 0–4 s)
+    static func coherence(now: Double, start: Double, period: Double) -> Double? {
+        let s = hr(since: now - 30)
+        guard s.count >= 20 else { return nil }
+        var grid: [Double] = []
+        var t = now - 30
+        var j = 0
+        while t < now {
+            while j < s.count - 1 && s[j + 1].0 < t { j += 1 }
+            grid.append(s[j].1); t += 0.5
+        }
+        let m = grid.reduce(0, +) / Double(grid.count)
+        var best = 0.0
+        for lagStep in 0...8 {
+            let lag = Double(lagStep) * 0.5
+            var sxy = 0.0, sxx = 0.0, syy = 0.0
+            for (i, v) in grid.enumerated() {
+                let tt = now - 30 + Double(i) * 0.5 - lag
+                let g = -cos(2 * .pi * (tt - start) / period)
+                sxy += (v - m) * g; sxx += (v - m) * (v - m); syy += g * g
+            }
+            if sxx > 0 && syy > 0 { best = max(best, sxy / (sxx * syy).squareRoot()) }
+        }
+        return max(0, best)
+    }
+}
+
+/// Towards calm: 60 s of baseline, then 5 min of slow breathing at 6 per minute, then the proof, measured.
+/// Or the express way: cold water on the face (diving reflex).
 struct BreathExerciseView: View {
     @EnvironmentObject var engine: AnalysisEngine
     @EnvironmentObject var polar: PolarService
-    @State private var started: Date?
+    enum Phase { case intro, baseline, practice, result, diveBase, dive, diveResult }
+    @State private var phase: Phase = .intro
+    @State private var phaseStart = Date()
+    @State private var base: (rm: Double?, rsa: Double?, hr: Double?) = (nil, nil, nil)
+    @State private var after: (rm: Double?, rsa: Double?, hr: Double?, coh: Double?) = (nil, nil, nil, nil)
+    @State private var cohSum = 0.0
+    @State private var cohN = 0
+    @State private var diveMin: Double?
     @State private var orb = NectarOrb()
-    @State private var startRM: Double?
-    @State private var startHR: Double?
-    @State private var lastPhase = -1
     private let th = IrisThemes.theme(.breath)
-    private let inhale = 4.0, exhale = 6.0, total = 180.0
+    private let inhale = 4.0, exhale = 6.0, practiceLen = 300.0, baseLen = 60.0
     private let soft = UIImpactFeedbackGenerator(style: .soft)
 
     var body: some View {
         let P = th.pal
-        GeometryReader { geo in
-            TimelineView(.animation) { tl in
-                let now = tl.date
-                let el = started.map { now.timeIntervalSince($0) } ?? 0
-                let cyc = el.truncatingRemainder(dividingBy: inhale + exhale)
-                let inPh = cyc < inhale
-                let guide = started == nil ? 0.4 : (inPh ? 0.25 + 0.5 * easeInOut(cyc / inhale) : 0.75 - 0.5 * easeInOut((cyc - inhale) / exhale))
-                let st = AutonomicState.now(engine: engine, polar: polar)
-                let clarity = started == nil ? 0.4 : max(0.2, st.balance)
-                ZStack {
-                    Canvas { ctx, size in
-                        let c = CGPoint(x: size.width / 2, y: size.height * 0.42)
-                        let r = min(size.width, size.height) * 0.3
-                        let t = now.timeIntervalSinceReferenceDate
-                        orb.step(t, tilt: MotionHub.shared.tilt, pulse: 0)
-                        let calm = (0..<4).map { nmix(P[$0], nmix(SIMD3(255, 214, 140), nWhite, 0.2), (clarity - 0.4) * 0.8) }
-                        for j in 0..<5 {
-                            let k = (t / 8 + Double(j) / 5).truncatingRemainder(dividingBy: 1)
-                            let rr = r * (1.05 + k * 1.2)
-                            ctx.stroke(Path(ellipseIn: CGRect(x: c.x - rr, y: c.y - rr, width: rr * 2, height: rr * 2)), with: .color(ncol(calm[2], 0.2 * (1 - k))), lineWidth: 1)
-                        }
-                        let rg = r * (1.0 + 0.12 * (guide - 0.5) * 2)
-                        ctx.stroke(Path(ellipseIn: CGRect(x: c.x - rg - 14, y: c.y - rg - 14, width: (rg + 14) * 2, height: (rg + 14) * 2)), with: .color(.white.opacity(0.35)), lineWidth: 1.5)
-                        orb.draw(&ctx, c: c, r: r, level: guide, pal: calm, now: t, glow: 0.5 + 0.5 * clarity)
+        TimelineView(.animation) { tl in
+            let now = tl.date
+            let el = now.timeIntervalSince(phaseStart)
+            let tnow = now.timeIntervalSince1970
+            let practicing = phase == .practice
+            let cyc = el.truncatingRemainder(dividingBy: inhale + exhale)
+            let inPh = cyc < inhale
+            let guide = practicing ? (inPh ? 0.25 + 0.5 * ease(cyc / inhale) : 0.75 - 0.5 * ease((cyc - inhale) / exhale)) : 0.45
+            let coh = practicing ? VagalMeter.coherence(now: tnow, start: phaseStart.timeIntervalSince1970, period: inhale + exhale) : nil
+            let clarity = practicing ? (coh ?? 0.2) : (phase == .result ? 0.9 : 0.25)
+            VStack(spacing: 14) {
+                Canvas { ctx, size in
+                    let c = CGPoint(x: size.width / 2, y: size.height / 2)
+                    let r = min(size.width, size.height) * 0.38
+                    let t = now.timeIntervalSinceReferenceDate
+                    orb.step(t, tilt: 0, pulse: 0)
+                    let calm = (0..<4).map { nmix(P[$0], SIMD3(255, 222, 150), max(0, clarity - 0.3) * 0.9) }
+                    for j in 0..<5 {
+                        let k = (t / 8 + Double(j) / 5).truncatingRemainder(dividingBy: 1)
+                        let rr = r * (1.05 + k * 0.9)
+                        ctx.stroke(Path(ellipseIn: CGRect(x: c.x - rr, y: c.y - rr, width: rr * 2, height: rr * 2)), with: .color(ncol(calm[2], 0.2 * (1 - k))), lineWidth: 1)
                     }
-                    VStack(spacing: 10) {
-                        Spacer().frame(height: geo.size.height * 0.68)
-                        Text(started == nil ? "Prêt ?" : (el >= total ? "Terminé" : (inPh ? "Inspire" : "Expire")))
-                            .font(.system(size: 36, weight: .thin, design: .serif)).foregroundStyle(.white)
-                        if let s = started, el < total {
-                            Text(String(format: "%d:%02d · %@", Int(total - el) / 60, Int(total - el) % 60, st.live ? "\(st.word.lowercased())" : "mets la ceinture pour voir l'effet"))
-                                .font(.system(size: 12, weight: .light)).foregroundStyle(.white.opacity(0.7))
-                                .onChange(of: inPh) { _, v in soft.impactOccurred(intensity: v ? 0.9 : 0.5) }
-                            let _ = s
-                        } else if started != nil {
-                            Text(result(st)).font(.system(size: 13, weight: .light)).foregroundStyle(.white.opacity(0.85)).multilineTextAlignment(.center).padding(.horizontal)
-                        } else {
-                            Text("Inspire 4 secondes, expire 6 secondes, pendant 3 minutes.\nLe nectar s'éclaircit quand tu passes en parasympathique.")
-                                .font(.system(size: 13, weight: .light)).foregroundStyle(.white.opacity(0.75)).multilineTextAlignment(.center).padding(.horizontal)
-                        }
-                        Button {
-                            started = Date(); startRM = LiveBody.shared.rmssd(window: 60); startHR = polar.currentHR.map(Double.init); soft.prepare()
-                        } label: {
-                            Text(started == nil ? "Commencer" : "Recommencer").font(.system(size: 16, weight: .medium)).foregroundStyle(.white)
-                                .padding(.horizontal, 40).padding(.vertical, 14)
-                                .background(Capsule().fill(ncol(P[1], 0.6))).overlay(Capsule().strokeBorder(.white.opacity(0.4)))
-                        }
-                        .buttonStyle(PressableStyle())
-                        Spacer()
-                    }
+                    orb.draw(&ctx, c: c, r: r, level: guide, pal: calm, now: t, glow: 0.4 + 0.6 * clarity, shape: NectarVessel.lungs, key: NectarVessel.key(.breath))
                 }
+                .frame(height: 300)
+                .onChange(of: inPh) { _, v in if practicing { soft.impactOccurred(intensity: v ? 0.9 : 0.45) } }
+                panel(el: el, tnow: tnow, inPh: inPh, coh: coh, P: P)
+                    .onChange(of: Int(el)) { _, _ in tickPhase(el: el, tnow: tnow, coh: coh) }
             }
+            .padding(.horizontal, 18)
         }
-        .background { DepthBackdrop(theme: th, focus: 300) }
+        .background { DepthBackdrop(theme: th, focus: 200) }
         .navigationTitle("Vers le calme")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .preferredColorScheme(.dark)
-        .onAppear { MotionHub.shared.start(); PolarService.shared.ensureAccelerometer() }
+        .onAppear { MotionHub.shared.start(); soft.prepare() }
         .onDisappear { MotionHub.shared.stop() }
     }
 
-    private func easeInOut(_ x: Double) -> Double { 0.5 - 0.5 * cos(.pi * max(0, min(1, x))) }
+    private func ease(_ x: Double) -> Double { 0.5 - 0.5 * cos(.pi * max(0, min(1, x))) }
 
-    private func result(_ st: AutonomicState) -> String {
-        var parts: [String] = []
-        if let a = startRM, let b = st.rmssd { parts.append(String(format: "VFC %.0f → %.0f ms", a, b)) }
-        if let a = startHR, let b = st.hr { parts.append(String(format: "cœur %.0f → %.0f bpm", a, b)) }
-        let head = st.balance > 0.62 ? "Tu es passé en parasympathique." : "Ton système se calme : recommence une fois si besoin."
-        return parts.isEmpty ? head : head + "\n" + parts.joined(separator: " · ")
+    private func go(_ p: Phase) { phase = p; phaseStart = Date() }
+
+    private func tickPhase(el: Double, tnow: Double, coh: Double?) {
+        switch phase {
+        case .baseline where el >= baseLen:
+            let t0 = tnow - baseLen
+            base = (VagalMeter.rmssd(from: t0, to: tnow), VagalMeter.rsa(from: t0, to: tnow), VagalMeter.hr(since: t0).map { $0.1 }.average)
+            cohSum = 0; cohN = 0
+            go(.practice)
+        case .practice:
+            if let c = coh, el > 40 { cohSum += c; cohN += 1 }
+            if el >= practiceLen {
+                let t0 = tnow - 120
+                after = (VagalMeter.rmssd(from: t0, to: tnow), VagalMeter.rsa(from: t0, to: tnow, cycle: inhale + exhale),
+                         VagalMeter.hr(since: t0).map { $0.1 }.average, cohN > 0 ? cohSum / Double(cohN) : nil)
+                go(.result)
+            }
+        case .diveBase where el >= 20:
+            base = (VagalMeter.rmssd(from: tnow - 20, to: tnow), nil, VagalMeter.hr(since: tnow - 20).map { $0.1 }.average)
+            diveMin = nil
+            go(.dive)
+        case .dive:
+            if let m = VagalMeter.hr(since: tnow - 3).map({ $0.1 }).min() { diveMin = min(diveMin ?? m, m) }
+            if el >= 40 { go(.diveResult) }
+        default: break
+        }
     }
+
+    @ViewBuilder
+    private func panel(el: Double, tnow: Double, inPh: Bool, coh: Double?, P: [SIMD3<Double>]) -> some View {
+        let live = polar.currentHR != nil
+        VStack(spacing: 12) {
+            switch phase {
+            case .intro:
+                Text("Passer en parasympathique").font(.system(size: 26, weight: .thin, design: .serif)).foregroundStyle(.white)
+                Text("Respirer lentement, autour de 6 respirations par minute, active le nerf vague : ton cœur se met à accélérer à l'inspiration et ralentir à l'expiration, et ta VFC monte. L'app mesure d'abord ton état de départ, puis la preuve.")
+                    .font(.system(size: 13, weight: .light)).foregroundStyle(.white.opacity(0.8)).multilineTextAlignment(.center)
+                if !live { Text("Mets la ceinture : sans elle, l'exercice marche mais rien n'est mesuré.").font(.system(size: 12, weight: .medium)).foregroundStyle(Color(red: 1, green: 0.8, blue: 0.5)) }
+                big("Respiration lente · 6 min") { go(.baseline) }
+                Button { go(.diveBase) } label: {
+                    Text("Express : réflexe de plongée · 1 min").font(.system(size: 14, weight: .light)).foregroundStyle(.white.opacity(0.85)).underline()
+                }
+            case .baseline:
+                Text("Mesure de départ").font(.system(size: 24, weight: .thin, design: .serif)).foregroundStyle(.white)
+                Text("Assis, immobile, respire normalement.").font(.system(size: 13, weight: .light)).foregroundStyle(.white.opacity(0.8))
+                Text("\(Int(max(0, baseLen - el))) s").font(.system(size: 34, weight: .thin, design: .serif)).foregroundStyle(.white)
+            case .practice:
+                Text(inPh ? "Inspire par le nez" : "Expire lentement").font(.system(size: 30, weight: .thin, design: .serif)).foregroundStyle(.white)
+                Text(String(format: "%d:%02d", Int(practiceLen - el) / 60, Int(practiceLen - el) % 60)).font(.system(size: 14, weight: .light)).foregroundStyle(.white.opacity(0.7))
+                if live {
+                    HRWave(start: phaseStart.timeIntervalSince1970, period: inhale + exhale, tint: P[2]).frame(height: 70)
+                    Text(coh.map { "Cohérence cœur-souffle : \(Int($0 * 100)) %" } ?? "Calibrage de la cohérence…")
+                        .font(.system(size: 12, weight: .medium)).foregroundStyle(ncol(nmix(P[2], nWhite, 0.4)))
+                    Text("Quand ton cœur suit le guide, le nerf vague travaille : le nectar s'éclaircit.").font(.system(size: 11, weight: .light)).foregroundStyle(.white.opacity(0.6))
+                }
+            case .result:
+                verdict()
+                big("Recommencer") { go(.intro) }
+            case .diveBase:
+                Text("Prépare un bol d'eau froide").font(.system(size: 24, weight: .thin, design: .serif)).foregroundStyle(.white)
+                Text("Ou une serviette mouillée très froide. Reste assis, immobile, pendant la mesure de départ.").font(.system(size: 13, weight: .light)).foregroundStyle(.white.opacity(0.8)).multilineTextAlignment(.center)
+                Text("\(Int(max(0, 20 - el))) s").font(.system(size: 34, weight: .thin, design: .serif)).foregroundStyle(.white)
+            case .dive:
+                Text("Visage dans l'eau froide").font(.system(size: 26, weight: .thin, design: .serif)).foregroundStyle(.white)
+                Text("Ou serviette froide sur le front, les yeux et les joues. Respire calmement par la bouche si besoin.").font(.system(size: 13, weight: .light)).foregroundStyle(.white.opacity(0.8)).multilineTextAlignment(.center)
+                Text("\(Int(max(0, 40 - el))) s").font(.system(size: 34, weight: .thin, design: .serif)).foregroundStyle(.white)
+                if let m = diveMin, let b = base.hr { Text(String(format: "Cœur : %.0f → %.0f bpm", b, m)).font(.system(size: 13, weight: .medium)).foregroundStyle(ncol(nmix(P[2], nWhite, 0.4))) }
+            case .diveResult:
+                let drop = (base.hr ?? 0) - (diveMin ?? base.hr ?? 0)
+                Text(drop >= 6 ? "Réflexe vagal déclenché" : "Réaction faible").font(.system(size: 26, weight: .thin, design: .serif)).foregroundStyle(.white)
+                Text(String(format: "Ton cœur est descendu de %.0f bpm (%.0f → %.0f).", drop, base.hr ?? 0, diveMin ?? 0))
+                    .font(.system(size: 14, weight: .light)).foregroundStyle(.white.opacity(0.85))
+                Text(drop >= 6 ? "C'est la signature du nerf vague : ton corps est passé en mode calme en quelques secondes." : "L'eau doit être vraiment froide (10 à 15 °C) et couvrir le front, les yeux et les joues.")
+                    .font(.system(size: 12, weight: .light)).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.center)
+                Text("À éviter en cas de problème cardiaque.").font(.system(size: 10, weight: .light)).foregroundStyle(.white.opacity(0.5))
+                big("Terminer") { go(.intro) }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .worldCard(P[1])
+    }
+
+    @ViewBuilder
+    private func verdict() -> some View {
+        let rmUp = (after.rm ?? 0) / max(1, base.rm ?? 9999)
+        let rsaUp = (after.rsa ?? 0) / max(0.5, base.rsa ?? 9999)
+        let ok = rmUp >= 1.1 || rsaUp >= 1.4 || (after.coh ?? 0) >= 0.5
+        Text(ok ? "Tu es passé en parasympathique" : "Ton corps commence à se calmer").font(.system(size: 26, weight: .thin, design: .serif)).foregroundStyle(.white).multilineTextAlignment(.center)
+        VStack(alignment: .leading, spacing: 6) {
+            if let a = base.rm, let b = after.rm { line("VFC (RMSSD)", String(format: "%.0f → %.0f ms (%+.0f %%)", a, b, (b / a - 1) * 100)) }
+            if let a = base.rsa, let b = after.rsa { line("Arythmie respiratoire", String(format: "%.1f → %.1f bpm", a, b)) }
+            if let c = after.coh { line("Cohérence", "\(Int(c * 100)) %") }
+            if let a = base.hr, let b = after.hr { line("Cœur moyen", String(format: "%.0f → %.0f bpm", a, b)) }
+        }
+        Text(ok ? "Le nerf vague a pris la main : tes battements suivent ta respiration, c'est la preuve physiologique du mode repos."
+             : "Recommence en expirant plus lentement, épaules relâchées, et reste bien immobile pendant la mesure de départ.")
+            .font(.system(size: 12, weight: .light)).foregroundStyle(.white.opacity(0.75)).multilineTextAlignment(.center)
+    }
+
+    private func line(_ a: String, _ b: String) -> some View {
+        HStack { Text(a).foregroundStyle(.white.opacity(0.7)); Spacer(); Text(b).foregroundStyle(.white) }.font(.system(size: 13, weight: .light))
+    }
+
+    private func big(_ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 16, weight: .medium)).foregroundStyle(.white).frame(maxWidth: .infinity).padding(.vertical, 14)
+                .background(Capsule().fill(ncol(th.pal[1], 0.65))).overlay(Capsule().strokeBorder(.white.opacity(0.4)))
+        }
+        .buttonStyle(PressableStyle())
+    }
+}
+
+/// Your heart rate over the last 30 s, drawn over the guide: when they move together, the vagus is at work
+struct HRWave: View {
+    let start: Double
+    let period: Double
+    let tint: SIMD3<Double>
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / 30)) { tl in
+            Canvas { ctx, size in
+                let now = tl.date.timeIntervalSince1970
+                let s = VagalMeter.hr(since: now - 30)
+                var g = Path()
+                for i in 0...60 {
+                    let t = now - 30 + Double(i) * 0.5
+                    let y = size.height / 2 + cos(2 * .pi * (t - start) / period) * size.height * 0.35
+                    let pt = CGPoint(x: size.width * CGFloat(i) / 60, y: y)
+                    if i == 0 { g.move(to: pt) } else { g.addLine(to: pt) }
+                }
+                ctx.stroke(g, with: .color(.white.opacity(0.25)), style: StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
+                guard s.count > 3, let lo = s.map({ $0.1 }).min(), let hi = s.map({ $0.1 }).max() else { return }
+                let span = max(4, hi - lo)
+                var p = Path()
+                for (i, v) in s.enumerated() {
+                    let pt = CGPoint(x: size.width * CGFloat((v.0 - (now - 30)) / 30), y: size.height * (0.9 - 0.8 * CGFloat((v.1 - lo) / span)))
+                    if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+                }
+                var l = ctx
+                l.addFilter(.shadow(color: ncol(tint), radius: 6))
+                l.stroke(p, with: .color(ncol(nmix(tint, nWhite, 0.3))), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+            }
+        }
+    }
+}
+
+private extension Array where Element == Double {
+    var average: Double? { isEmpty ? nil : reduce(0, +) / Double(count) }
 }

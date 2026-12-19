@@ -303,23 +303,12 @@ struct BreathCore: View {
                  with: .radialGradient(Gradient(colors: [wcol(pal[1], 0.35 + 0.2 * (b + 1) / 2), wcol(pal[1], 0)]), center: c, startRadius: core * 0.8, endRadius: R * 1.7))
         var lay = ctx
         lay.blendMode = .plusLighter
-        for i in 0..<280 {
-            let a = Double(i) / 280 * .pi * 2 + t * 0.01
-            let seed = abs(sin(Double(i) * 78.233))
-            let r1 = core * 1.03
-            let r2 = core * (1.2 + 0.55 * seed) * (1 + 0.1 * b)
-            var p = Path()
-            p.move(to: CGPoint(x: c.x + cos(a) * r1, y: c.y + sin(a) * r1))
-            p.addQuadCurve(to: CGPoint(x: c.x + cos(a) * r2, y: c.y + sin(a) * r2),
-                           control: CGPoint(x: c.x + cos(a + 0.05 * b) * (r1 + r2) / 2, y: c.y + sin(a + 0.05 * b) * (r1 + r2) / 2))
-            lay.stroke(p, with: .color(wcol(wmix(pal[2], pal[3], seed), 0.14 + 0.12 * (b + 1) / 2)), lineWidth: 0.8)
-        }
         for j in 0..<4 {
             let k = (t / 6 + Double(j) / 4).truncatingRemainder(dividingBy: 1)
             let rr = core * (1.1 + k * 1.1)
             lay.stroke(Path(ellipseIn: CGRect(x: c.x - rr, y: c.y - rr, width: rr * 2, height: rr * 2)), with: .color(wcol(pal[2], 0.18 * (1 - k))), lineWidth: 1)
         }
-        orb.draw(&ctx, c: c, r: core, level: max(0.12, min(0.9, level + 0.12 * b)), pal: pal, now: t, glow: 0.6 + 0.3 * (b + 1) / 2)
+        orb.draw(&ctx, c: c, r: core * 1.25, level: max(0.12, min(0.9, level + 0.12 * b)), pal: pal, now: t, glow: 0.6 + 0.3 * (b + 1) / 2, shape: NectarVessel.lungs, key: NectarVessel.key(.breath))
     }
 }
 
@@ -643,6 +632,13 @@ struct PhysiqueWorldPage: View {
         let defs = Metrics.catalog(engine: engine, tests: tests)
         return ScrollView {
             VStack(spacing: 18) {
+                ZStack {
+                    VesselHero(kind: .effort, level: min(1, max(0.1, now / max(target, 1))), height: 260, scale: 0.4)
+                    VStack(spacing: 2) {
+                        Text("nectar de l'effort").font(.system(size: 12, design: .serif).italic()).foregroundStyle(Color(red: 1, green: 0.86, blue: 0.6))
+                    }
+                    .offset(y: 118).allowsHitTesting(false)
+                }
                 WorldTitle(text: "Effort du jour", tint: P[1])
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(alignment: .firstTextBaseline) {

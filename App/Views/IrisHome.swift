@@ -266,6 +266,7 @@ final class IrisModel {
     var last: Double?
     let haptic = UISelectionFeedbackGenerator()
     let orb = NectarOrb()
+    let capOrb = NectarOrb()
     var shownLevel = 0.5
     var bokeh: [(x: Double, y: Double, r: Double, z: Double, c: Int)] = []
 
@@ -327,36 +328,7 @@ final class IrisModel {
             burst[i].vx = cos(a) * sp; burst[i].vy = sin(a) * sp
             burst[i].x += burst[i].vx * dt; burst[i].y += burst[i].vy * dt
         }
-        // sap: slow viscous flow of a thick film (thick parts flow, thin parts stay stuck to the glass)
-        if h.count != cells || abs(seededFill - fill) > 0.001 {
-            h = Array(repeating: fill * capH * 0.62, count: cells)
-            q = Array(repeating: 0, count: cells + 1); u = Array(repeating: 0, count: cells)
-            seededFill = fill
-        }
-        tiltS += (MotionHub.shared.tilt - tiltS) * min(1, 0.12 * f)
-        orb.step(now, tilt: MotionHub.shared.tilt, pulse: 0)
-        let sn = sin(tiltS), cs = cos(tiltS)
-        let len = 238.0 * k, dx = len / Double(cells)
-        let K = 0.14 / (k * k), hmax = capH - 8 * k
-        let dmax = K * hmax * hmax * hmax * max(0.2, cs)
-        let sub = min(420, max(1, Int((dt / (0.4 * dx * dx / max(1, dmax))).rounded(.up))))
-        let sdt = dt / Double(sub)
-        for _ in 0..<sub {
-            q[0] = 0; q[cells] = 0
-            for i in 0..<(cells - 1) {
-                let hm = (h[i] + h[i + 1]) / 2
-                var fl = -K * hm * hm * hm * (cs * (h[i + 1] - h[i]) / dx - sn)
-                if fl > 0 && h[i + 1] > hmax { fl = 0 }
-                if fl < 0 && h[i] > hmax { fl = 0 }
-                q[i + 1] = fl
-            }
-            for i in 0..<cells { h[i] = max(0.15 * k, h[i] - sdt * (q[i + 1] - q[i]) / dx) }
-        }
-        for i in 0..<cells { u[i] = (q[i] + q[i + 1]) / 2 / max(0.5, h[i]) }
-        for j in specks.indices {
-            let i = max(0, min(cells - 1, Int(specks[j].u * Double(cells))))
-            specks[j].u = max(0, min(1, specks[j].u + u[i] * dt / len))
-        }
+        capOrb.step(now, tilt: 0, pulse: 0)
     }
 }
 
@@ -376,6 +348,7 @@ struct IrisHome: View {
     @State private var path: [IrisRoute] = []
     @State private var model = IrisModel()
     @State private var start: CGPoint?
+    @State private var showBelt = false
     @State private var moved: CGFloat = 0
 
     struct Shown { var big: String; var small: String; var level: Double }
@@ -397,10 +370,7 @@ struct IrisHome: View {
                 }
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0).onChanged { v in drag(v, L) }.onEnded { v in end(v, L) })
-                .overlay(alignment: .top) {
-                    Text(Date().formatted(.dateTime.weekday(.wide).day().month(.wide)))
-                        .font(.system(size: 12 * L.k)).foregroundStyle(col(ink3, 0.55)).padding(.top, 14)
-                }
+                .overlay(alignment: .top) { HomeTopBar(k: L.k, showBelt: $showBelt).padding(.top, 6) }
                 .overlay(alignment: .bottom) {
                     Text("glisser vers le haut  ·  thèmes").font(.system(size: 11 * L.k)).foregroundStyle(col(ink3, 0.42)).padding(.bottom, 8)
                 }
@@ -411,6 +381,7 @@ struct IrisHome: View {
             .toolbar(.hidden, for: .navigationBar)
             .statusBarHidden(true)
             .onDisappear { model.stopMotion() }
+            .sheet(isPresented: $showBelt) { HomeBeltSheet().presentationDetents([.medium, .large]) }
             .navigationDestination(for: IrisRoute.self) { r in
                 switch r {
                 case .theme(let k): ThemePage(kind: k)
@@ -584,7 +555,15 @@ struct IrisHome: View {
         // pupil: the nectar of the selected theme, liquid, level with the world
         model.shownLevel += (shown[model.cur].level - model.shownLevel) * 0.06
         let palMix = (0..<4).map { mixv(Pp[$0], Pc[$0], e) }
-        model.orb.draw(&ctx, c: c, r: L.rp, level: model.shownLevel, pal: palMix, now: now, glow: 0.7)
+        let pr2 = CGRect(x: c.x - L.rp, y: c.y - L.rp, width: L.rp * 2, height: L.rp * 2)
+        ctx.fill(Path(ellipseIn: pr2), with: .radialGradient(Gradient(colors: [col(mixv(palMix[0], black3, 0.55)), Color(red: 0.02, green: 0.01, blue: 0.03)]),
+                                                             center: c, startRadius: 0, endRadius: L.rp))
+        let kind = IrisThemes.all[model.cur].kind
+        var vl = ctx
+        vl.opacity = min(1, 0.25 + tr * 1.5)
+        model.orb.draw(&vl, c: c, r: L.rp * 0.82, level: model.shownLevel, pal: palMix, now: now, glow: 0.7,
+                       shape: NectarVessel.shape(kind), key: NectarVessel.key(kind))
+        ctx.stroke(Path(ellipseIn: pr2), with: .color(.white.opacity(0.25)), lineWidth: 1)
         let sh = shown[model.cur]
         var tx = ctx
         tx.opacity = min(1, tr * 2)
@@ -674,63 +653,17 @@ struct IrisHome: View {
     }
 
     private func capsule(_ ctx: inout GraphicsContext, L: IrisLayout, now: Double, score: Double?, fill: Double) {
-        let k = L.k, R = L.cap, cr = R.height / 2
+        let k = L.k, R = L.cap
         ctx.fill(Path(ellipseIn: CGRect(x: R.midX - R.width * 0.45, y: R.maxY + 4 * k, width: R.width * 0.9, height: 14 * k)), with: .color(Color(red: 0.31, green: 0.24, blue: 0.27).opacity(0.16)))
         let frame = R.insetBy(dx: -5 * k, dy: -5 * k)
         ctx.fill(Path(roundedRect: frame, cornerRadius: frame.height / 2), with: .linearGradient(
             Gradient(colors: [Color(red: 0.94, green: 0.89, blue: 0.8), Color(red: 1, green: 0.97, blue: 0.93), Color(red: 0.75, green: 0.64, blue: 0.49), Color(red: 0.95, green: 0.9, blue: 0.82)]),
             startPoint: CGPoint(x: frame.minX, y: 0), endPoint: CGPoint(x: frame.maxX, y: 0)))
-        let shape = Path(roundedRect: R, cornerRadius: cr)
-        ctx.fill(shape, with: .color(Color(red: 0.945, green: 0.93, blue: 0.95)))
-        let h = model.h
-        let n = h.count
-        if n > 1 {
-            ctx.drawLayer { lq in
-                lq.clip(to: shape)
-                let base = R.maxY - 3 * k
-                let x0 = R.minX + 6 * k, len = 238 * k, dx = len / CGFloat(n)
-                let pts = (0..<n).map { CGPoint(x: x0 + (CGFloat($0) + 0.5) * dx, y: base - CGFloat(h[$0])) }
-                var body = Path()
-                body.move(to: CGPoint(x: R.minX - 8, y: R.maxY + 12))
-                body.addLine(to: CGPoint(x: R.minX - 8, y: pts[0].y))
-                for i in 0..<(n - 1) {
-                    let m = CGPoint(x: (pts[i].x + pts[i + 1].x) / 2, y: (pts[i].y + pts[i + 1].y) / 2)
-                    body.addQuadCurve(to: m, control: pts[i])
-                }
-                body.addLine(to: CGPoint(x: R.maxX + 8, y: pts[n - 1].y))
-                body.addLine(to: CGPoint(x: R.maxX + 8, y: R.maxY + 12))
-                body.closeSubpath()
-                let lum = 0.55 + 0.45 * fill
-                var stops: [Gradient.Stop] = []
-                for j in 0...6 {
-                    let hh = Double(j) * 1.1 + now.truncatingRemainder(dividingBy: 1000) * 0.25
-                    let ir = SIMD3(230 + 25 * sin(hh), 222 + 25 * sin(hh + 2.1), 232 + 23 * sin(hh + 4.2))
-                    stops.append(.init(color: col(mixv(SIMD3(196, 190, 200), ir, lum)), location: Double(j) / 6))
-                }
-                lq.fill(body, with: .linearGradient(Gradient(stops: stops), startPoint: CGPoint(x: R.minX, y: 0), endPoint: CGPoint(x: R.maxX, y: 0)))
-                lq.fill(body, with: .linearGradient(Gradient(colors: [.white.opacity(0), Color(red: 0.59, green: 0.47, blue: 0.59).opacity(0.35)]),
-                                                    startPoint: CGPoint(x: 0, y: base - R.height), endPoint: CGPoint(x: 0, y: base)))
-                var top = Path(), glow = Path()
-                for (i, p) in pts.enumerated() {
-                    if i == 0 { top.move(to: CGPoint(x: p.x, y: p.y + 1)); glow.move(to: CGPoint(x: p.x, y: p.y + 5 * k)) }
-                    else { top.addLine(to: CGPoint(x: p.x, y: p.y + 1)); glow.addLine(to: CGPoint(x: p.x, y: p.y + 5 * k)) }
-                }
-                lq.stroke(top, with: .color(.white.opacity(0.95)), lineWidth: 2)
-                lq.stroke(glow, with: .color(.white.opacity(0.35)), lineWidth: 6 * k)
-                for sp in model.specks {
-                    let i = max(0, min(n - 1, Int(sp.u * Double(n))))
-                    guard h[i] > 1.5 * Double(k) else { continue }
-                    let tw = 0.4 + 0.6 * pow(0.5 + 0.5 * sin(now * 2 + sp.p), 4)
-                    let px = x0 + CGFloat(sp.u) * len, py = base - CGFloat(sp.f * h[i] * 0.9) - 1
-                    let s = (0.7 + tw * 0.8) * Double(k)
-                    lq.fill(Path(ellipseIn: CGRect(x: px - s, y: py - s, width: s * 2, height: s * 2)),
-                            with: .color(Color(red: 1, green: (206 + 30 * tw) / 255, blue: (120 + 60 * tw) / 255).opacity(0.5 + 0.5 * tw)))
-                }
-                lq.fill(Path(R), with: .linearGradient(Gradient(stops: [.init(color: .white.opacity(0.8), location: 0), .init(color: .white.opacity(0), location: 0.22),
-                                                                        .init(color: .white.opacity(0), location: 0.85), .init(color: .white.opacity(0.3), location: 1)]),
-                                                     startPoint: CGPoint(x: 0, y: R.minY), endPoint: CGPoint(x: 0, y: R.maxY)))
-            }
-        }
+        let t = now.truncatingRemainder(dividingBy: 1000)
+        let nacre: [SIMD3<Double>] = [SIMD3(112, 104, 118), SIMD3(206 + 14 * sin(t * 0.3), 198, 216 + 10 * sin(t * 0.4)),
+                                      SIMD3(246, 238 + 8 * sin(t * 0.5), 252), SIMD3(255, 214 + 20 * sin(t * 0.35), 232)]
+        model.capOrb.draw(&ctx, c: CGPoint(x: R.midX, y: R.midY), r: R.width / 2, level: fill, pal: nacre, now: now, glow: 0.35,
+                          shape: NectarVessel.capsule, key: "capsule")
         let value = score.map { "\(Int($0.rounded()))" } ?? "—"
         let glass = LinearGradient(colors: [.white.opacity(0.98), .white.opacity(0.55), .white.opacity(0.9)], startPoint: .top, endPoint: .bottom)
         ctx.draw(Text(value).font(.system(size: 40 * k, weight: .thin, design: .serif)).foregroundColor(Color(red: 0.31, green: 0.24, blue: 0.3).opacity(0.28)),
@@ -754,39 +687,113 @@ struct ThemesIndex: View {
         ScrollView {
             VStack(spacing: 10) {
                 ForEach(IrisThemes.all, id: \.name) { th in
-                    NavigationLink { ThemePage(kind: th.kind) } label: { row(th.name, color: col(th.pal[1]), icon: nil) }
+                    NavigationLink { ThemePage(kind: th.kind) } label: { row(th.name, theme: th, icon: nil) }.buttonStyle(.plain)
                 }
-                Divider().padding(.vertical, 6)
-                NavigationLink { AtelierHub() } label: { row("Distillerie et atelier", color: nil, icon: "flask") }
-                NavigationLink { ObservatoryView() } label: { row("Observatoire du temps", color: nil, icon: "clock.arrow.circlepath") }
-                Button { showStart = true } label: { row("Démarrer une séance", color: nil, icon: "play.fill") }
-                Button { showLog = true } label: { row("Saisir", color: nil, icon: "square.and.pencil") }
-                Button { showBelt = true } label: { row("Ceinture", color: nil, icon: "heart.text.square") }
-                Button { showSettings = true } label: { row("Réglages", color: nil, icon: "gearshape") }
+                Rectangle().fill(.white.opacity(0.12)).frame(height: 1).padding(.vertical, 8)
+                NavigationLink { AtelierHub() } label: { row("Distillerie et atelier", theme: nil, icon: "flask") }.buttonStyle(.plain)
+                NavigationLink { ObservatoryView() } label: { row("Observatoire du temps", theme: nil, icon: "clock.arrow.circlepath") }.buttonStyle(.plain)
+                Button { showStart = true } label: { row("Démarrer une séance", theme: nil, icon: "play.fill") }.buttonStyle(.plain)
+                Button { showLog = true } label: { row("Saisir", theme: nil, icon: "square.and.pencil") }.buttonStyle(.plain)
+                Button { showBelt = true } label: { row("Ceinture", theme: nil, icon: "heart.text.square") }.buttonStyle(.plain)
+                Button { showSettings = true } label: { row("Réglages", theme: nil, icon: "gearshape") }.buttonStyle(.plain)
             }
-            .padding()
+            .padding(18)
         }
-        .background(Color(red: 0.97, green: 0.96, blue: 0.96).ignoresSafeArea())
+        .background { DepthBackdrop(theme: IrisThemes.all[0], focus: 120) }
         .navigationTitle("Thèmes")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .preferredColorScheme(.dark)
         .sheet(isPresented: $showSettings) { SettingsView() }
         .sheet(isPresented: $showBelt) { NavigationStack { BeltSheet() }.presentationDetents([.medium, .large]) }
         .sheet(isPresented: $showStart) { StartSheet() }
         .sheet(isPresented: $showLog) { LogPickerView() }
     }
 
-    private func row(_ title: String, color: Color?, icon: String?) -> some View {
-        HStack(spacing: 14) {
-            if let color {
-                Circle().fill(RadialGradient(colors: [.white, color], center: UnitPoint(x: 0.35, y: 0.3), startRadius: 1, endRadius: 14))
-                    .frame(width: 22, height: 22).shadow(color: color.opacity(0.5), radius: 6)
+    private func row(_ title: String, theme: IrisTheme?, icon: String?) -> some View {
+        HStack(spacing: 16) {
+            if let th = theme {
+                Canvas { ctx, size in
+                    let r = min(size.width, size.height) / 2.2
+                    let p = NectarVessel.shape(th.kind).applying(CGAffineTransform(scaleX: r, y: r).concatenating(CGAffineTransform(translationX: size.width / 2, y: size.height / 2)))
+                    ctx.drawLayer { l in
+                        l.addFilter(.shadow(color: col(th.pal[1]), radius: 6))
+                        l.fill(p, with: .linearGradient(Gradient(colors: [col(mixv(th.pal[2], white3, 0.4)), col(th.pal[1]), col(th.pal[0])]),
+                                                        startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: size.width, y: size.height)))
+                    }
+                    ctx.stroke(p, with: .color(.white.opacity(0.6)), lineWidth: 0.8)
+                }
+                .frame(width: 34, height: 34)
             } else if let icon {
-                Image(systemName: icon).font(.system(size: 16)).frame(width: 22).foregroundStyle(col(ink3, 0.8))
+                Image(systemName: icon).font(.system(size: 16)).frame(width: 34).foregroundStyle(.white.opacity(0.8))
             }
-            Text(title).font(.system(size: 17, weight: .regular, design: .serif)).foregroundStyle(col(ink3))
+            Text(title).font(.system(size: 17, weight: .light, design: .serif)).foregroundStyle(.white)
             Spacer()
-            Image(systemName: "chevron.right").font(.system(size: 13)).foregroundStyle(col(ink3, 0.4))
+            Image(systemName: "chevron.right").font(.system(size: 13)).foregroundStyle(.white.opacity(0.45))
         }
-        .padding(.horizontal, 18).padding(.vertical, 16)
-        .background(RoundedRectangle(cornerRadius: 18).fill(.white.opacity(0.85)).shadow(color: .black.opacity(0.06), radius: 10, y: 4))
+        .worldCard(theme?.pal[1] ?? SIMD3(180, 170, 200))
+    }
+}
+
+// MARK: - Top of the home: pause of the alerts, the date, the belt
+
+struct HomeTopBar: View {
+    @EnvironmentObject var polar: PolarService
+    @AppStorage("pausedUntil") private var pausedUntil: Double = 0
+    let k: CGFloat
+    @Binding var showBelt: Bool
+
+    var body: some View {
+        let paused = pausedUntil > Date().timeIntervalSince1970
+        HStack(alignment: .center) {
+            Group {
+                if paused {
+                    Button { SignalGuard.shared.resume() } label: { face("play.fill", tint: Color(red: 0.85, green: 0.55, blue: 0.3)) }
+                } else {
+                    Menu {
+                        Section("Mettre en pause les alertes de la ceinture") {
+                            Button("30 minutes") { SignalGuard.shared.pause(minutes: 30) }
+                            Button("1 heure") { SignalGuard.shared.pause(minutes: 60) }
+                            Button("2 heures") { SignalGuard.shared.pause(minutes: 120) }
+                        }
+                    } label: { face("pause", tint: col(ink3, 0.75)) }
+                }
+            }
+            Spacer()
+            VStack(spacing: 1) {
+                Text(Date().formatted(.dateTime.weekday(.wide))).font(.system(size: 13 * k, design: .serif).italic()).foregroundStyle(col(ink3, 0.55))
+                HStack(spacing: 10) {
+                    Capsule().fill(LinearGradient(colors: [col(ink3, 0), col(ink3, 0.35)], startPoint: .leading, endPoint: .trailing)).frame(width: 26 * k, height: 0.8)
+                    Text(Date().formatted(.dateTime.day().month(.wide))).font(.system(size: 19 * k, weight: .light, design: .serif)).foregroundStyle(col(ink3, 0.9))
+                    Capsule().fill(LinearGradient(colors: [col(ink3, 0.35), col(ink3, 0)], startPoint: .leading, endPoint: .trailing)).frame(width: 26 * k, height: 0.8)
+                }
+            }
+            Spacer()
+            Button { showBelt = true } label: {
+                ZStack(alignment: .topTrailing) {
+                    face("heart.text.square", tint: col(ink3, 0.75))
+                    Circle().fill(polar.quality.color).frame(width: 9, height: 9).overlay(Circle().stroke(.white, lineWidth: 1.5)).offset(x: -3, y: 3)
+                }
+            }
+        }
+        .padding(.horizontal, 18)
+    }
+
+    private func face(_ icon: String, tint: Color) -> some View {
+        Image(systemName: icon).font(.system(size: 15 * k, weight: .regular)).foregroundStyle(tint)
+            .frame(width: 42 * k, height: 42 * k)
+            .background(Circle().fill(.white.opacity(0.75)).shadow(color: .black.opacity(0.08), radius: 8, y: 3))
+            .overlay(Circle().strokeBorder(LinearGradient(colors: [.white, col(ink3, 0.15)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
+    }
+}
+
+struct HomeBeltSheet: View {
+    var body: some View {
+        NavigationStack {
+            BeltSheet()
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) { NavigationLink("Réglages") { SettingsView() } }
+                }
+        }
     }
 }

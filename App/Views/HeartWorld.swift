@@ -195,7 +195,7 @@ struct HeartCore: View {
         }
         // the nectar of the heart, held in a heart of glass that beats
         let hr = core * 1.18 * (1 + 0.06 * pulse)
-        orb.draw(&ctx, c: c, r: hr, level: level, pal: pal, now: t, glow: 0.6 + 0.4 * pulse, shape: NectarVessel.heart)
+        orb.draw(&ctx, c: c, r: hr, level: level, pal: pal, now: t, glow: 0.6 + 0.4 * pulse, shape: NectarVessel.heart, key: NectarVessel.key(.heart))
         var cor = ctx
         cor.blendMode = .plusLighter
         cor.addFilter(.shadow(color: wcol(pal[2]), radius: 4))
