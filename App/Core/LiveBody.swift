@@ -267,6 +267,9 @@ final class LiveBody {
     /// Current breath position without smoothing state (safe to read from the 3D render loop)
     func breathTarget() -> Double { predicted(at: Date()) }
 
+    private var shown = 0.0
+    private var shownAt = Date.distantPast
+
     /// −1 (end of exhale) … 1 (end of inhale), always from your own body; 0 and still when nothing is received
     func breath(at date: Date) -> Double {
         let target = predicted(at: date)
