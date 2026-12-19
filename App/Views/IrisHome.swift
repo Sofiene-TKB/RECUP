@@ -15,7 +15,7 @@ enum IrisThemes {
     static let all: [IrisTheme] = [
         IrisTheme(name: "Sommeil", kind: .sleep, pal: [SIMD3(30, 22, 110), SIMD3(118, 80, 240), SIMD3(60, 196, 255), SIMD3(255, 120, 224)]),
         IrisTheme(name: "Nerfs", kind: .recovery, pal: [SIMD3(6, 64, 78), SIMD3(24, 200, 186), SIMD3(130, 255, 214), SIMD3(80, 140, 255)]),
-        IrisTheme(name: "Effort", kind: .effort, pal: [SIMD3(96, 18, 8), SIMD3(255, 108, 36), SIMD3(255, 56, 140), SIMD3(255, 212, 90)]),
+        IrisTheme(name: "Physique", kind: .effort, pal: [SIMD3(96, 18, 8), SIMD3(255, 108, 36), SIMD3(255, 56, 140), SIMD3(255, 212, 90)]),
         IrisTheme(name: "Cœur", kind: .heart, pal: [SIMD3(86, 4, 40), SIMD3(255, 36, 122), SIMD3(255, 112, 88), SIMD3(176, 60, 255)]),
         IrisTheme(name: "Souffle", kind: .breath, pal: [SIMD3(16, 56, 112), SIMD3(76, 198, 255), SIMD3(214, 242, 255), SIMD3(150, 118, 255)]),
         IrisTheme(name: "Nutrition", kind: .nutrition, pal: [SIMD3(26, 68, 16), SIMD3(160, 224, 36), SIMD3(255, 206, 52), SIMD3(36, 200, 160)]),
@@ -90,7 +90,7 @@ final class IrisArt {
     static func makeIris(_ th: IrisTheme, ri: CGFloat, rp: CGFloat) -> UIImage {
         let side = ri * 2.7
         let fmt = UIGraphicsImageRendererFormat()
-        fmt.scale = 2.5
+        fmt.scale = 3
         let P = th.pal
         var r = IrisRandom(s: 1234)
         let sharp = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: fmt).image { ctx in

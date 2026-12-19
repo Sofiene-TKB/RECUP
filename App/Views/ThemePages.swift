@@ -8,9 +8,9 @@ struct ThemePage: View {
         switch kind {
         case .recovery: RecoveryPage()
         case .heart: HeartWorldPage()
-        case .breath: BreathPage()
+        case .breath: BreathWorldPage()
         case .sleep: SleepPage()
-        case .effort: EffortPage()
+        case .effort: PhysiqueWorldPage()
         case .performance: PerformancePage()
         case .coach: CoachView().themed(.coach).navigationTitle("Grimoire")
         case .nutrition: NutritionPage()

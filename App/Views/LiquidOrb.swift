@@ -11,6 +11,7 @@ final class NectarOrb {
     let n = 56
     var hgt: [Double]
     var vel: [Double]
+    private var acc: [Double]
     var ang = 0.0, angV = 0.0
     var lastPulse = 0.0
     var last: Double?
@@ -19,6 +20,7 @@ final class NectarOrb {
     init() {
         hgt = Array(repeating: 0, count: n)
         vel = Array(repeating: 0, count: n)
+        acc = Array(repeating: 0, count: n)
         var r = IrisRandom(s: 51)
         for _ in 0..<26 { specks.append((x: r.next() * 2 - 1, y: r.next(), p: r.next() * 6)) }
     }
@@ -28,12 +30,12 @@ final class NectarOrb {
         last = now
         // the surface follows gravity, with a little lag and overshoot: that is what makes it read as liquid
         let target = -tilt
-        let acc = (target - ang) * 38 - angV * 6.5
-        angV += acc * dt
+        let aa = (target - ang) * 38 - angV * 6.5
+        angV += aa * dt
         ang += angV * dt
         for i in 0..<n {
             let x = Double(i) / Double(n - 1) * 2 - 1
-            vel[i] += -acc * x * 0.05 * dt * 60
+            vel[i] += -aa * x * 0.05 * dt * 60
         }
         if pulse > 0.75 && lastPulse < 0.5 {
             for i in 0..<n {
@@ -47,13 +49,12 @@ final class NectarOrb {
         let subs = 6
         let sdt = dt / Double(subs)
         for _ in 0..<subs {
-            var a = [Double](repeating: 0, count: n)
             for i in 0..<n {
                 let l = hgt[max(0, i - 1)], r = hgt[min(n - 1, i + 1)]
-                a[i] = c2 * (l + r - 2 * hgt[i]) - 2.6 * vel[i] - 3 * hgt[i]
+                acc[i] = c2 * (l + r - 2 * hgt[i]) - 2.6 * vel[i] - 3 * hgt[i]
             }
             for i in 0..<n {
-                vel[i] += a[i] * sdt
+                vel[i] += acc[i] * sdt
                 hgt[i] = max(-0.3, min(0.3, hgt[i] + vel[i] * sdt))
             }
         }

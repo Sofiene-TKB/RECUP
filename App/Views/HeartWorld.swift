@@ -662,14 +662,14 @@ struct HeartWorldPage: View {
         let day = engine.loads.suffix(30).compactMap { $0.hrAvg }
         return VStack(spacing: 12) {
             if let d = defs.first(where: { $0.id == "rhr" }) {
-                NavigationLink { MetricDetailView(def: d) } label: { WorldCurve(title: "Cœur au repos", values: rhr, unit: "bpm", tint: P[1]).worldCard(P[1]) }
+                NavigationLink { WorldMetricView(def: d, theme: th) } label: { WorldCurve(title: "Cœur au repos", values: rhr, unit: "bpm", tint: P[1]).worldCard(P[1]) }
                     .buttonStyle(.plain)
             }
             if let d = defs.first(where: { $0.id == "hr" }) {
-                NavigationLink { MetricDetailView(def: d) } label: { WorldCurve(title: "Fréquence moyenne du jour", values: day, unit: "bpm", tint: P[2]).worldCard(P[2]) }
+                NavigationLink { WorldMetricView(def: d, theme: th) } label: { WorldCurve(title: "Fréquence moyenne du jour", values: day, unit: "bpm", tint: P[2]).worldCard(P[2]) }
                     .buttonStyle(.plain)
             }
-            NavigationLink { VitalsView() } label: {
+            NavigationLink { WorldVitalsView(theme: th) } label: {
                 HStack {
                     Image(systemName: "cross.case").foregroundStyle(.white.opacity(0.8))
                     Text("Signes vitaux de la nuit").font(.system(size: 15, design: .serif)).foregroundStyle(.white)

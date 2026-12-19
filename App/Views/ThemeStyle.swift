@@ -12,7 +12,7 @@ enum ThemeKind: String, CaseIterable, Identifiable, Hashable {
         case .heart: return "Cœur"
         case .breath: return "Respiration"
         case .sleep: return "Sommeil"
-        case .effort: return "Effort"
+        case .effort: return "Physique"
         case .performance: return "Performance"
         case .coach: return "Coach"
         case .nutrition: return "Nutrition"
