@@ -12,10 +12,11 @@ enum CelestialArt {
     @MainActor
     static func image<V: View>(_ key: String, size: CGSize, scale: CGFloat = 2, @ViewBuilder _ content: () -> V) -> UIImage {
         if let img = cache[key] { return img }
+        guard size.width >= 1, size.height >= 1 else { return UIImage() }
         let renderer = ImageRenderer(content: content().frame(width: size.width, height: size.height))
         renderer.scale = scale
         renderer.isOpaque = false
-        let img = renderer.uiImage ?? UIImage()
+        guard let img = renderer.uiImage else { return UIImage() }
         cache[key] = img
         return img
     }

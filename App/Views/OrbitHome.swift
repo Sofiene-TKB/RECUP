@@ -20,7 +20,7 @@ struct OrbitHome: View {
     var body: some View {
         NavigationStack(path: $path) {
             GeometryReader { geo in
-                let d: CGFloat = min(geo.size.width - 16, geo.size.height * 0.56)
+                let d: CGFloat = max(0, min(geo.size.width - 16, geo.size.height * 0.56))
                 VStack(spacing: 14) {
                     topBar
                     Spacer(minLength: 0)
@@ -235,17 +235,23 @@ struct AstrolabeWheel: View {
         .gesture(turn)
         .sensoryFeedback(.selection, trigger: selected)
         .onAppear(perform: prepare)
+        .onChange(of: diameter) { _, _ in prepare() }
     }
 
+    @State private var preparedFor: CGFloat = 0
+
     private func prepare() {
-        guard mater == nil else { return }
-        let d = diameter
+        // the first layout pass can give a size of 0: drawing then produced empty pictures that stayed
+        let d = diameter.rounded()
+        guard d > 120, abs(d - preparedFor) > 1 else { return }
+        preparedFor = d
         mater = CelestialArt.image("mater-\(Int(d))", size: CGSize(width: d, height: d)) { AstrolabeMater() }
         rete = CelestialArt.image("rete-\(Int(d))", size: CGSize(width: d * 0.86, height: d * 0.86)) { AstrolabeRete() }
         var sp: [ThemeKind: UIImage] = [:]
-        for k in bodies { sp[k] = CelestialArt.body(k, diameter: spriteD) }
+        let sd = (d * 0.15).rounded()
+        for k in bodies { sp[k] = CelestialArt.body(k, diameter: sd) }
         sprites = sp
-        sun = CelestialArt.body(.recovery, diameter: d * 0.42 / 1.9)
+        sun = CelestialArt.body(.recovery, diameter: (d * 0.42 / 1.9).rounded())
     }
 
     // MARK: turning
