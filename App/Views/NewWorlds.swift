@@ -421,7 +421,7 @@ final class MealCamera: NSObject, AVCapturePhotoCaptureDelegate {
     }
 }
 
-struct CameraPreview: UIViewRepresentable {
+struct MealCameraPreview: UIViewRepresentable {
     let session: AVCaptureSession
     final class V: UIView {
         override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
@@ -504,7 +504,7 @@ struct MealScanView: View {
                     .padding(18)
                 }
             } else {
-                CameraPreview(session: cam.session).ignoresSafeArea()
+                MealCameraPreview(session: cam.session).ignoresSafeArea()
                 VStack {
                     Text("Vise ton assiette de dessus, à 30–40 cm, en entier dans le cadre").font(.system(size: 13, weight: .light)).foregroundStyle(.white)
                         .padding(12).background(Capsule().fill(.black.opacity(0.55))).padding(.top, 16)
