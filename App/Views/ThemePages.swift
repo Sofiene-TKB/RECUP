@@ -12,7 +12,8 @@ struct ThemePage: View {
         case .sleep: SleepPage()
         case .effort: EffortPage()
         case .performance: PerformancePage()
-        case .coach: CoachView().themed(.coach).navigationTitle("Coach")
+        case .coach: CoachView().themed(.coach).navigationTitle("Grimoire")
+        case .nutrition: NutritionPage()
         }
     }
 }
@@ -137,9 +138,9 @@ struct RecoveryPage: View {
         let charge = engine.todayCharge
         ScrollView {
             VStack(spacing: 22) {
-                LiquidOrb(value: charge?.score, color: Theme.gold, size: 220).padding(.top, 8)
-                ThemeHeadline(title: "Charge du jour", value: charge?.score.map { "\(Int($0.rounded()))" } ?? "—",
-                              unit: "/ 100", caption: charge.map { "Fiabilité : \($0.confidence.rawValue)" } ?? "Calibrage en cours")
+                LabHeader(kind: .recovery).padding(.top, 4)
+                Text(charge.map { "Fiabilité : \($0.confidence.rawValue)" } ?? "Calibrage en cours")
+                    .font(.system(size: 12, weight: .light)).foregroundStyle(Theme.chrome.opacity(0.8))
                 DayReadCard()
                 whatIf
                 LuxHeader(title: "Bilan")
@@ -205,7 +206,8 @@ struct HeartPage: View {
         let n = engine.lastNight
         ScrollView {
             VStack(spacing: 22) {
-                LiveHeartDial().padding(.top, 6)
+                LabHeader(kind: .heart).padding(.top, 4)
+                LiveHeartDial()
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                     StatPlate(title: "Repos", value: n?.rhr.map { "\(Int($0.rounded()))" } ?? "—")
                     StatPlate(title: "VFC nuit", value: n?.rmssd.map { "\(Int($0.rounded())) ms" } ?? "—")
@@ -398,7 +400,8 @@ struct BreathPage: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 22) {
-                BreathSphere().frame(height: 250).padding(.top, 4)
+                LabHeader(kind: .breath).padding(.top, 4)
+                BreathSphere().frame(height: 250)
                 Text("Maintiens la sphère pour sentir ta respiration dans ta main")
                     .font(.system(size: 12, weight: .light)).foregroundStyle(Theme.chrome.opacity(0.8))
                 PeriodKeys(days: $days)
@@ -517,8 +520,8 @@ struct SleepPage: View {
         let night: NightSummary? = found.isEmpty ? nil : found[idx]
         ScrollView {
             VStack(spacing: 22) {
+                LabHeader(kind: .sleep).padding(.top, 4)
                 NightArc()
-                    .padding(.top, 6)
                 if let n = night {
                     VStack(spacing: 14) {
                         HStack(spacing: 16) {
@@ -742,7 +745,7 @@ struct EffortPage: View {
         let charge = engine.todayCharge?.score
         ScrollView {
             VStack(spacing: 22) {
-                DialGauge(value: now, range: 0...100, label: "Effort", unit: "/ 100", size: 220).padding(.top, 6)
+                LabHeader(kind: .effort).padding(.top, 4)
                 TargetGauge(title: "Viser un effort", unit: "/ 100", range: 0...100, current: now, target: $target,
                             condition: { AimMath.effort(target: $0, now: now, charge: charge) })
                     .padding(18)
@@ -802,8 +805,9 @@ struct PerformancePage: View {
         let best = tests.best(.cmj, key: "h")
         ScrollView {
             VStack(spacing: 22) {
-                ThemeHeadline(title: "Meilleur saut (CMJ)", value: best.map { String(format: "%.1f", $0) } ?? "—", unit: "cm",
-                              caption: "Ton objectif principal : la détente verticale").padding(.top, 8)
+                LabHeader(kind: .performance).padding(.top, 4)
+                Text(best.map { String(format: "Record CMJ : %.1f cm · ton objectif principal, la détente", $0) } ?? "Fais un premier test CMJ")
+                    .font(.system(size: 12, weight: .light)).foregroundStyle(Theme.chrome.opacity(0.8))
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                     StatPlate(title: "Puissance max", value: tests.best(.fvJump, key: "Pmax").map { String(format: "%.1f W/kg", $0) } ?? "—")
                     StatPlate(title: "Vitesse max", value: tests.best(.sprint, key: "vmax").map { String(format: "%.2f m/s", $0) } ?? "—")

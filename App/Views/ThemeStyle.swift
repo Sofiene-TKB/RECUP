@@ -3,7 +3,7 @@ import SwiftUI
 // MARK: - Themes
 
 enum ThemeKind: String, CaseIterable, Identifiable, Hashable {
-    case recovery, heart, breath, sleep, effort, performance, coach
+    case recovery, heart, breath, sleep, effort, performance, coach, nutrition
     var id: String { rawValue }
 
     var title: String {
@@ -15,6 +15,7 @@ enum ThemeKind: String, CaseIterable, Identifiable, Hashable {
         case .effort: return "Effort"
         case .performance: return "Performance"
         case .coach: return "Coach"
+        case .nutrition: return "Nutrition"
         }
     }
     var icon: String {
@@ -26,10 +27,25 @@ enum ThemeKind: String, CaseIterable, Identifiable, Hashable {
         case .effort: return "flame"
         case .performance: return "figure.jumprope"
         case .coach: return "sparkles"
+        case .nutrition: return "fork.knife"
         }
     }
-    /// The six bodies of the orbit (Recovery is the core)
-    static let orbit: [ThemeKind] = [.heart, .breath, .sleep, .effort, .performance, .coach]
+    /// The six nectars around the royal cell of the hive (the élixir of the day = Recovery)
+    static let orbit: [ThemeKind] = [.sleep, .heart, .breath, .nutrition, .effort, .performance]
+
+    /// Name of the nectar this theme produces
+    var nectar: String {
+        switch self {
+        case .recovery: return "Élixir du jour"
+        case .sleep: return "Nectar de nuit"
+        case .heart: return "Nectar de cœur"
+        case .breath: return "Nectar de souffle"
+        case .effort: return "Nectar de feu"
+        case .performance: return "Nectar d'élan"
+        case .nutrition: return "Nectar de table"
+        case .coach: return "Grimoire"
+        }
+    }
 
     var palette: NebulaPalette {
         switch self {
@@ -40,6 +56,7 @@ enum ThemeKind: String, CaseIterable, Identifiable, Hashable {
         case .effort: return NebulaPalette(deep: (70, 25, 10), mid: (200, 100, 50), hot: (255, 228, 195), alt: (210, 60, 50), glow: 1.0)
         case .performance: return NebulaPalette(deep: (25, 30, 40), mid: (130, 145, 165), hot: (240, 245, 255), alt: (90, 120, 170), glow: 1.0)
         case .coach: return NebulaPalette(deep: (35, 25, 10), mid: (170, 140, 80), hot: (255, 240, 210), alt: (120, 100, 70), glow: 0.8)
+        case .nutrition: return NebulaPalette(deep: (40, 42, 10), mid: (176, 168, 70), hot: (252, 246, 196), alt: (206, 140, 52), glow: 1.0)
         }
     }
 
@@ -73,6 +90,10 @@ enum ThemeKind: String, CaseIterable, Identifiable, Hashable {
             return LuxMetal(base: rgb(0.17, 0.16, 0.15), dark: rgb(0.04, 0.04, 0.04), light: rgb(0.55, 0.50, 0.42),
                             glow: rgb(0.85, 0.72, 0.50), glowLight: rgb(0.97, 0.90, 0.75), glowDeep: rgb(0.52, 0.44, 0.32),
                             ink: rgb(0.93, 0.87, 0.75))
+        case .nutrition:
+            return LuxMetal(base: rgb(0.66, 0.62, 0.30), dark: rgb(0.27, 0.25, 0.08), light: rgb(0.96, 0.94, 0.74),
+                            glow: rgb(0.86, 0.80, 0.40), glowLight: rgb(0.98, 0.95, 0.72), glowDeep: rgb(0.45, 0.40, 0.12),
+                            ink: rgb(0.14, 0.13, 0.03))
         }
     }
 }
@@ -136,7 +157,7 @@ extension View {
         self.environment(\.luxMetal, kind.metal)
             .tint(kind.metal.glow)
             .scrollContentBackground(.hidden)
-            .background(PlanetBackdrop(kind: kind, heart: heart, breath: breath).ignoresSafeArea())
+            .background(CelestialBackground(kind: kind, showBody: false).ignoresSafeArea())
     }
 }
 

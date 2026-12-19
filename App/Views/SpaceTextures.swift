@@ -141,7 +141,7 @@ enum SpaceTextures {
                         ctx.setLineWidth(1)
                         ctx.strokeEllipse(in: CGRect(x: x - r - 1, y: y - r - 1, width: 2 * r, height: 2 * r))
                     }
-                case .effort, .performance:
+                case .effort, .performance, .nutrition:
                     var y: CGFloat = 0
                     while y < H {
                         let h = 6 + rng.next() * 30

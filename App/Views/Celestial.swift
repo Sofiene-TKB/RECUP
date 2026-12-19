@@ -192,7 +192,7 @@ enum CelestialArt {
                 surf.fill(Path(ellipseIn: CGRect(x: x - w / 2, y: y - h / 2, width: w, height: h)), with: .color(deep.opacity(0.35)))
             }
             surf.fill(Path(ellipseIn: CGRect(x: c.x - r * 0.45, y: c.y - r * 1.08, width: r * 0.9, height: r * 0.32)), with: .color(Color.white.opacity(0.35)))
-        case .effort, .performance:
+        case .effort, .performance, .nutrition:
             // gas giant bands
             var y: CGFloat = c.y - r
             while y < c.y + r {

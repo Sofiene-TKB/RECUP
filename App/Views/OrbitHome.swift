@@ -163,6 +163,8 @@ struct AstroPlate: View {
             return tests.best(.cmj, key: "h").map { String(format: "%.1f cm", $0) } ?? ""
         case .coach:
             return "IA"
+        case .nutrition:
+            return ""
         case .recovery:
             return engine.todayCharge?.score.map { "\(Int($0.rounded()))" } ?? ""
         }
@@ -180,6 +182,7 @@ struct AstroPlate: View {
             }
             return "Meilleur saut CMJ"
         case .coach: return "Pose une question sur tout ton historique"
+        case .nutrition: return "Nutrition du jour"
         case .recovery: return "Charge du jour"
         }
     }
