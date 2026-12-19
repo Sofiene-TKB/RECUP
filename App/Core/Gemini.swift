@@ -59,7 +59,7 @@ final class GeminiClient {
     private func request(_ path: String, body: [String: Any]?) async throws -> [String: Any] {
         guard let key = apiKey, !key.isEmpty else { throw GeminiError.noKey }
         var req = URLRequest(url: URL(string: base + path)!)
-        req.timeoutInterval = 90
+        req.timeoutInterval = 180
         req.setValue(key, forHTTPHeaderField: "x-goog-api-key")
         if let body = body {
             req.httpMethod = "POST"
@@ -130,6 +130,11 @@ final class GeminiClient {
                     guard let cands = json["candidates"] as? [[String: Any]],
                           let content = cands.first?["content"] as? [String: Any] else { throw GeminiError.empty }
                     return content
+                } catch let e as URLError where e.code == .timedOut || e.code == .networkConnectionLost {
+                    // slow answer or network drop: one more try, then the next model
+                    lastError = e
+                    attempt += 1
+                    if attempt < attempts { try? await Task.sleep(nanoseconds: 2_000_000_000) }
                 } catch GeminiError.http(let code, let msg) {
                     lastError = GeminiError.http(code, msg)
                     if code == 404 { break }                                  // model gone: next one
