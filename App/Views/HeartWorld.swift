@@ -182,31 +182,25 @@ struct HeartCore: View {
             ctx.stroke(Path(ellipseIn: CGRect(x: c.x - rr, y: c.y - rr, width: rr * 2, height: rr * 2)),
                        with: .color(wcol(wmix(pal[2], wWhite, 0.3), 0.4 * (1 - k))), lineWidth: 1.2)
         }
-        // its iris: fibres that breathe in with each beat
-        var lay = ctx
-        lay.blendMode = .plusLighter
-        for i in 0..<260 {
-            let a = Double(i) / 260 * .pi * 2 + sin(Double(i) * 12.9898) * 0.02
-            let seed = abs(sin(Double(i) * 78.233))
-            let r1 = core * 1.03
-            let r2 = core * (1.22 + 0.5 * seed) * (1 + 0.07 * pulse)
-            var p = Path()
-            p.move(to: CGPoint(x: c.x + cos(a) * r1, y: c.y + sin(a) * r1))
-            p.addLine(to: CGPoint(x: c.x + cos(a) * r2, y: c.y + sin(a) * r2))
-            lay.stroke(p, with: .color(wcol(wmix(pal[2], pal[3], seed), 0.16 + 0.2 * pulse)), lineWidth: 0.8)
-        }
+        // glitter drifting around the heart
         var gl = ctx
         gl.blendMode = .plusLighter
-        for i in 0..<110 {
-            let a = Double(i) * 2.399 + t * 0.04
-            let rr = core * (1.03 + 0.1 * abs(sin(Double(i) * 3.1)))
+        for i in 0..<120 {
+            let a = Double(i) * 2.399 + t * 0.03
+            let rr = core * (1.15 + 0.35 * abs(sin(Double(i) * 3.1)))
             let tw = 0.3 + 0.7 * pow(0.5 + 0.5 * sin(t * (0.8 + Double(i % 7) * 0.3) + Double(i)), 3)
             let s = 0.6 + 1.1 * tw
             gl.fill(Path(ellipseIn: CGRect(x: c.x + cos(a) * rr - s, y: c.y + sin(a) * rr - s, width: s * 2, height: s * 2)),
-                    with: .color(Color(red: 1, green: 0.85, blue: 0.55).opacity(tw)))
+                    with: .color(Color(red: 1, green: 0.85, blue: 0.55).opacity(tw * 0.8)))
         }
-        // the pupil holds the nectar of the heart
-        orb.draw(&ctx, c: c, r: core, level: level, pal: pal, now: t, glow: 0.6 + 0.4 * pulse)
+        // the nectar of the heart, held in a heart of glass that beats
+        let hr = core * 1.18 * (1 + 0.06 * pulse)
+        orb.draw(&ctx, c: c, r: hr, level: level, pal: pal, now: t, glow: 0.6 + 0.4 * pulse, shape: NectarVessel.heart)
+        var cor = ctx
+        cor.blendMode = .plusLighter
+        cor.addFilter(.shadow(color: wcol(pal[2]), radius: 4))
+        cor.stroke(NectarVessel.coronaries.applying(CGAffineTransform(scaleX: hr, y: hr).concatenating(CGAffineTransform(translationX: c.x, y: c.y))),
+                   with: .color(wcol(wmix(pal[2], wWhite, 0.4), 0.35 + 0.4 * pulse)), lineWidth: 1.2)
     }
 }
 

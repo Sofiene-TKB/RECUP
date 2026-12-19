@@ -418,7 +418,7 @@ struct IrisHome: View {
                 case .themes: ThemesIndex()
                 }
             }
-            .onAppear { BreathStore.shared.refresh(nights: engine.nights); model.startMotion() }
+            .onAppear { BreathStore.shared.refresh(nights: engine.nights); saveSiri(score: score, phrase: phrase) }
         }
     }
 
@@ -437,6 +437,19 @@ struct IrisHome: View {
             return Shown(big: "—", small: "pas encore mesuré", level: 0.25)
         }
         return Shown(big: r.value, small: r.detail, level: r.level)
+    }
+
+    private func saveSiri(score: Double?, phrase: String) {
+        var sleep: String?
+        if let n = engine.lastNight, n.found {
+            sleep = "Tu as dormi \(Fmt.hours(Double(n.asleepMin) / 60))" + (n.sleepScore.map { ", score \($0)" } ?? "") + (n.rhr.map { ", cœur au repos \(Int($0.rounded())) bpm" } ?? "") + "."
+        }
+        var nerves: String?
+        if let rm = engine.lastNight?.rmssd, let m = engine.hrvNormalMean, m > 0 {
+            let b = 0.55 + (rm / m - 1) * 1.6
+            nerves = (b > 0.62 ? "Tu es plutôt en parasympathique : ton corps récupère bien." : b < 0.4 ? "Tu es plutôt en sympathique : fais trois minutes de respiration lente pour revenir au calme." : "Ton système nerveux est équilibré.") + String(format: " VFC de la nuit : %.0f millisecondes.", rm)
+        }
+        SiriSnapshot.save(score: score, phrase: phrase, sleep: sleep, nerves: nerves)
     }
 
     private func phraseFor(_ s: Double?) -> String {

@@ -38,7 +38,26 @@ final class LiveBody {
         for (t, ihr) in stamps.reversed() {
             pushHR(t: t, hr: ihr)
             rsaStep(t: t, hr: ihr)
+            rrHist.append((t, 60000 / ihr))
         }
+        let cut = now.timeIntervalSince1970 - 300
+        if let i = rrHist.firstIndex(where: { $0.0 >= cut }), i > 0 { rrHist.removeFirst(i) }
+    }
+
+    // MARK: live HRV (for the balance sympathetic / parasympathetic)
+    private(set) var rrHist: [(Double, Double)] = []      // (time s, RR ms), last 5 minutes
+
+    /// RMSSD of the last `window` seconds of beats, nil if too few clean beats
+    func rmssd(window: Double = 60) -> Double? {
+        let cut = Date().timeIntervalSince1970 - window
+        let rr = rrHist.filter { $0.0 >= cut }.map { $0.1 }
+        guard rr.count >= 20 else { return nil }
+        var s = 0.0, n = 0
+        for i in 1..<rr.count {
+            let d = rr[i] - rr[i - 1]
+            if abs(d) < 200 { s += d * d; n += 1 }
+        }
+        return n >= 15 ? (s / Double(n)).squareRoot() : nil
     }
 
     // MARK: breath seen through the heart (respiratory sinus arrhythmia)

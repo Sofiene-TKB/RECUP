@@ -6,7 +6,7 @@ struct ThemePage: View {
     let kind: ThemeKind
     var body: some View {
         switch kind {
-        case .recovery: RecoveryPage()
+        case .recovery: NervesWorldPage()
         case .heart: HeartWorldPage()
         case .breath: BreathWorldPage()
         case .sleep: SleepPage()

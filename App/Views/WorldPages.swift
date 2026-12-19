@@ -387,6 +387,7 @@ struct BreathWorldPage: View {
                     .buttonStyle(.plain)
                 }
                 WorldTitle(text: "Pratiquer", tint: P[1])
+                link("Vers le calme : passer en parasympathique", "leaf", P) { BreathExerciseView() }
                 link("Respiration guidée", "wind", P) { BreathingSessionView() }
                 link("Étude détaillée de la respiration", "chart.xyaxis.line", P) { RespirationView() }
             }
@@ -522,6 +523,9 @@ struct BodyScanView: UIViewRepresentable {
             n.eulerAngles = rot
             body.addChildNode(n)
         }
+        if let scan = BodyModelStore.node(fatigue: fatigue, colors: { color(for: $0, picked: true) }) {
+            body.addChildNode(scan)
+        } else {
         part(SCNSphere(radius: 0.11), "Nerfs", SCNVector3(0, 1.62, 0))
         part(SCNCapsule(capRadius: 0.045, height: 0.14), "Nerfs", SCNVector3(0, 1.48, 0))
         part(SCNCapsule(capRadius: 0.16, height: 0.55), "Tronc", SCNVector3(0, 1.17, 0))
@@ -533,6 +537,7 @@ struct BodyScanView: UIViewRepresentable {
             part(SCNCapsule(capRadius: 0.085, height: 0.46), "Jambes", SCNVector3(0.1 * sx, 0.55, 0))
             part(SCNCapsule(capRadius: 0.06, height: 0.42), "Mollets", SCNVector3(0.1 * sx, 0.18, -0.01))
             part(SCNCapsule(capRadius: 0.035, height: 0.16), "Mollets", SCNVector3(0.1 * sx, -0.04, 0.05), SCNVector3(Float.pi / 2, 0, 0))
+        }
         }
         body.runAction(.repeatForever(.rotateBy(x: 0, y: CGFloat.pi * 2, z: 0, duration: 24)))
         s.rootNode.addChildNode(body)
@@ -561,7 +566,11 @@ struct BodyScanView: UIViewRepresentable {
         @objc func tap(_ g: UITapGestureRecognizer) {
             guard let v = view else { return }
             let hits = v.hitTest(g.location(in: v), options: nil)
-            let z = hits.first?.node.name
+            var z = hits.first?.node.name
+            if z == "scan", let w = hits.first?.worldCoordinates {
+                let h = (Double(w.y) + 0.12) / 1.75
+                z = h > 0.86 ? "Nerfs" : h > 0.52 ? "Tronc" : h > 0.28 ? "Jambes" : "Mollets"
+            }
             DispatchQueue.main.async { self.parent.picked = (z == "body") ? nil : z }
         }
     }
@@ -585,18 +594,55 @@ struct PhysiqueWorldPage: View {
     @State private var startSport = false
     private let th = IrisThemes.theme(.effort)
 
+    @State private var scanning = false
+    @State private var scanVersion = 0
+    @State private var page = 0
+
     var body: some View {
         let P = th.pal
-        let now = engine.todayLoad?.effort ?? 0
         let fat = BodyFatigue.compute(engine: engine, tests: tests)
-        let defs = Metrics.catalog(engine: engine, tests: tests)
-        ScrollView {
-            VStack(spacing: 18) {
-                ZStack(alignment: .bottom) {
-                    BodyScanView(fatigue: fat, tint: P[1], picked: $picked).frame(height: 420)
-                    zoneCard(fat, P).padding(.horizontal, 6)
+        TabView(selection: $page) {
+            bodyPage(fat, P).tag(0)
+            infoPage(P).tag(1)
+        }
+        .tabViewStyle(.page(indexDisplayMode: .always))
+        .background { DepthBackdrop(theme: th, focus: 260) }
+        .navigationTitle(page == 0 ? "Corps" : "Physique")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .preferredColorScheme(.dark)
+        .navigationDestination(isPresented: $startSport) { SportPickerView() }
+        .fullScreenCover(isPresented: $scanning, onDismiss: { scanVersion += 1 }) { BodyCaptureView() }
+    }
+
+    private func bodyPage(_ fat: BodyFatigue, _ P: [SIMD3<Double>]) -> some View {
+        ZStack {
+            BodyScanView(fatigue: fat, tint: P[1], picked: $picked).id(scanVersion).ignoresSafeArea()
+            VStack(spacing: 10) {
+                legend.padding(.horizontal, 30).padding(.top, 8)
+                Spacer()
+                zoneCard(fat, P).padding(.horizontal, 16)
+                HStack(spacing: 10) {
+                    Button { scanning = true } label: {
+                        Label(BodyModelStore.exists ? "Refaire mon scan" : "Scanner mon corps", systemImage: "viewfinder")
+                            .font(.system(size: 14, weight: .medium)).foregroundStyle(.white)
+                            .padding(.horizontal, 18).padding(.vertical, 12)
+                            .background(Capsule().fill(.ultraThinMaterial)).overlay(Capsule().strokeBorder(.white.opacity(0.35)))
+                    }
+                    .buttonStyle(PressableStyle())
+                    Spacer()
+                    Text("glisse à gauche · infos →").font(.system(size: 11, weight: .light)).foregroundStyle(.white.opacity(0.6))
                 }
-                legend
+                .padding(.horizontal, 18).padding(.bottom, 44)
+            }
+        }
+    }
+
+    private func infoPage(_ P: [SIMD3<Double>]) -> some View {
+        let now = engine.todayLoad?.effort ?? 0
+        let defs = Metrics.catalog(engine: engine, tests: tests)
+        return ScrollView {
+            VStack(spacing: 18) {
                 WorldTitle(text: "Effort du jour", tint: P[1])
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(alignment: .firstTextBaseline) {
@@ -640,14 +686,8 @@ struct PhysiqueWorldPage: View {
                 link("Séances sport (GPS, sauts)", "figure.basketball", P) { SportHistoryView() }
                 link("Comment l'effort est calculé", "function", P) { EffortDetailView() }
             }
-            .padding(.horizontal, 18).padding(.bottom, 40)
+            .padding(.horizontal, 18).padding(.top, 10).padding(.bottom, 60)
         }
-        .background { DepthBackdrop(theme: th, focus: 220) }
-        .navigationTitle("Physique")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .preferredColorScheme(.dark)
-        .navigationDestination(isPresented: $startSport) { SportPickerView() }
     }
 
     private func zoneCard(_ f: BodyFatigue, _ P: [SIMD3<Double>]) -> some View {
