@@ -219,6 +219,15 @@ final class LiveBody {
         return .none
     }
 
+    /// Current breath position without smoothing state (safe to read from the 3D render loop)
+    func breathTarget() -> Double {
+        switch source {
+        case .chest: return breathValue
+        case .heart: return rsaValue
+        case .none: return 0
+        }
+    }
+
     private var shown = 0.0
     private var shownAt = Date.distantPast
 

@@ -5,13 +5,14 @@ import SwiftUI
 /// Turn the wheel with your finger like a real dial: it follows the finger exactly, keeps its momentum,
 /// and clicks into place under the golden index at the top. Touch a body to dive into it.
 struct OrbitHome: View {
-    // the belt is watched only by the two small views that show it (BeltDot, AstroPlate):
-    // its updates every second no longer redraw the astrolabe
     @EnvironmentObject var engine: AnalysisEngine
+    @EnvironmentObject var polar: PolarService
+    @EnvironmentObject var tests: TestStore
     @Namespace private var zoom
 
     @State private var path: [ThemeKind] = []
-    @State private var selected = 0
+    @State private var active = true
+    @State private var showHint = true
     @State private var showSettings = false
     @State private var showBelt = false
     @State private var showStart = false
@@ -19,34 +20,59 @@ struct OrbitHome: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            GeometryReader { geo in
-                let d: CGFloat = max(0, min(geo.size.width - 16, geo.size.height * 0.56))
-                VStack(spacing: 14) {
+            ZStack {
+                // a real 3D solar system: turn it in every direction with a finger, pinch to come closer,
+                // touch a planet to land on it
+                SolarSystemView(active: active, values: values) { k in path.append(k) }
+                    .ignoresSafeArea()
+                // invisible sources for the zoom transition: you dive from the centre of the system
+                ForEach(ThemeKind.allCases) { k in
+                    Color.clear.frame(width: 2, height: 2).matchedTransitionSource(id: k, in: zoom)
+                }
+                VStack(spacing: 12) {
                     topBar
-                    Spacer(minLength: 0)
-                    AstrolabeWheel(diameter: d, selected: $selected, zoom: zoom, charge: engine.todayCharge?.score) { k in
-                        path.append(k)
+                    Spacer()
+                    if showHint {
+                        Text("Fais tourner le système dans tous les sens · pince pour t'approcher · touche une planète")
+                            .font(.system(size: 12, weight: .light)).foregroundStyle(Theme.chrome)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 30)
+                            .transition(.opacity)
                     }
-                    .frame(width: d, height: d)
-                    Spacer(minLength: 0)
-                    AstroPlate(selected: selected) { path.append($0) }
                     actions
                 }
                 .padding(.horizontal)
                 .padding(.bottom, 8)
-                .frame(width: geo.size.width, height: geo.size.height)
             }
-            .background(CelestialBackground(kind: .recovery, showBody: false).ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: ThemeKind.self) { k in
                 ThemePage(kind: k)
                     .navigationTransition(.zoom(sourceID: k, in: zoom))
+            }
+            .onAppear { active = true }
+            .onDisappear { active = false }
+            .task {
+                try? await Task.sleep(nanoseconds: 7_000_000_000)
+                withAnimation(.easeOut(duration: 1)) { showHint = false }
             }
             .sheet(isPresented: $showSettings) { SettingsView() }
             .sheet(isPresented: $showBelt) { NavigationStack { BeltSheet() }.presentationDetents([.medium, .large]) }
             .sheet(isPresented: $showStart) { StartSheet() }
             .sheet(isPresented: $showLog) { LogPickerView() }
         }
+    }
+
+    /// Values written under each planet
+    private var values: [ThemeKind: String] {
+        var v: [ThemeKind: String] = [:]
+        v[.recovery] = engine.todayCharge?.score.map { "\(Int($0.rounded()))" } ?? "—"
+        if let hr = polar.currentHR { v[.heart] = "\(hr) bpm" } else { v[.heart] = engine.lastNight?.rhr.map { "\(Int($0.rounded())) bpm" } ?? "" }
+        v[.breath] = BreathStore.shared.average(.all, days: 7).map { String(format: "%.0f /min", $0) } ?? ""
+        if let n = engine.lastNight, n.found { v[.sleep] = Fmt.hours(Double(n.asleepMin) / 60) } else { v[.sleep] = "" }
+        v[.effort] = engine.todayLoad?.effort.map { "\(Int($0.rounded())) / 100" } ?? ""
+        v[.performance] = tests.best(.cmj, key: "h").map { String(format: "%.1f cm", $0) } ?? ""
+        v[.coach] = "IA"
+        return v
     }
 
     private var topBar: some View {
@@ -88,7 +114,6 @@ struct OrbitHome: View {
             Text(title).luxLabel()
         }
     }
-
 }
 
 /// The plate under the astrolabe: name and live value of the body under the index

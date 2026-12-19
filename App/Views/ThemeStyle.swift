@@ -136,7 +136,7 @@ extension View {
         self.environment(\.luxMetal, kind.metal)
             .tint(kind.metal.glow)
             .scrollContentBackground(.hidden)
-            .background(CelestialBackground(kind: kind, showBody: true, heart: heart, breath: breath).ignoresSafeArea())
+            .background(PlanetBackdrop(kind: kind, heart: heart, breath: breath).ignoresSafeArea())
     }
 }
 

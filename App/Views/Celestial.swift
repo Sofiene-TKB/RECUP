@@ -301,10 +301,10 @@ final class CelestialView: UIView {
         gradient.endPoint = CGPoint(x: 1.2, y: 1.1)
         gradient.frame = b
 
-        let big = b.insetBy(dx: -b.width * 0.35, dy: -b.height * 0.2)
+        let big = b.insetBy(dx: -b.width * 0.5, dy: -b.height * 0.3)
         nebula.bounds = CGRect(origin: .zero, size: big.size)
         nebula.center = CGPoint(x: b.midX, y: b.midY)
-        let starRect = b.insetBy(dx: -60, dy: -60)
+        let starRect = b.insetBy(dx: -170, dy: -170)
         farStars.bounds = CGRect(origin: .zero, size: starRect.size)
         farStars.center = CGPoint(x: b.midX, y: b.midY)
         nearStars.bounds = farStars.bounds
@@ -335,11 +335,11 @@ final class CelestialView: UIView {
         bodyHalo.isHidden = !showBody
 
         // depth: far layers barely move, near ones more
-        addParallax(nebula, 10)
-        addParallax(farStars, 18)
-        addParallax(nearStars, 38)
-        addParallax(body, 60)
-        addParallax(bodyHalo, 60)
+        addParallax(nebula, 40)
+        addParallax(farStars, 75)
+        addParallax(nearStars, 150)
+        addParallax(body, 190)
+        addParallax(bodyHalo, 190)
 
         // slow drift of the sky
         spin(nebula, seconds: 1400)
