@@ -262,10 +262,12 @@ final class IrisModel {
     var specks: [(u: Double, f: Double, p: Double)] = []
     var seededFill = -1.0
     // motion
-    var tilt = 0.0, tiltS = 0.0
+    var tiltS = 0.0
     var last: Double?
-    let motion = CMMotionManager()
     let haptic = UISelectionFeedbackGenerator()
+    let orb = LiquidOrb()
+    var shownLevel = 0.5
+    var bokeh: [(x: Double, y: Double, r: Double, z: Double, c: Int)] = []
 
     init() {
         var r = IrisRandom(s: 7)
@@ -280,17 +282,11 @@ final class IrisModel {
             glints.append(Glint(a: a, r: rad, s: sz, p: ph, f: fr))
         }
         for _ in 0..<90 { specks.append((u: r.next(), f: r.next(), p: r.next() * 6)) }
+        for _ in 0..<22 { bokeh.append((x: r.next(), y: r.next(), r: 14 + r.next() * 56, z: r.next(), c: Int(r.next() * 4))) }
     }
 
-    func startMotion() {
-        guard motion.isDeviceMotionAvailable, !motion.isDeviceMotionActive else { return }
-        motion.deviceMotionUpdateInterval = 1.0 / 60
-        motion.startDeviceMotionUpdates(to: .main) { [weak self] m, _ in
-            guard let g = m?.gravity else { return }
-            self?.tilt = max(-0.9, min(0.9, atan2(g.x, -g.y)))
-        }
-    }
-    func stopMotion() { motion.stopDeviceMotionUpdates() }
+    func startMotion() { MotionHub.shared.start() }
+    func stopMotion() { MotionHub.shared.stop() }
 
     var span: Double { .pi * 2 / Double(IrisThemes.all.count) }
     var selected: Int { let n = IrisThemes.all.count; let k = Int((-bez / span).rounded()); return ((k % n) + n) % n }
@@ -337,13 +333,15 @@ final class IrisModel {
             q = Array(repeating: 0, count: cells + 1); u = Array(repeating: 0, count: cells)
             seededFill = fill
         }
-        tiltS += (tilt - tiltS) * min(1, 0.05 * f)
+        tiltS += (MotionHub.shared.tilt - tiltS) * min(1, 0.12 * f)
+        orb.step(now, tilt: MotionHub.shared.tilt, pulse: 0)
         let sn = sin(tiltS), cs = cos(tiltS)
         let len = 238.0 * k, dx = len / Double(cells)
-        let K = 0.03 / (k * k), hmax = capH - 8 * k
-        let sub = Int((24 * f).rounded())
-        let sdt = 0.0007 * (k * k)
-        for _ in 0..<max(1, sub) {
+        let K = 0.14 / (k * k), hmax = capH - 8 * k
+        let dmax = K * hmax * hmax * hmax * max(0.2, cs)
+        let sub = min(420, max(1, Int((dt / (0.4 * dx * dx / max(1, dmax))).rounded(.up))))
+        let sdt = dt / Double(sub)
+        for _ in 0..<sub {
             q[0] = 0; q[cells] = 0
             for i in 0..<(cells - 1) {
                 let hm = (h[i] + h[i + 1]) / 2
@@ -507,6 +505,19 @@ struct IrisHome: View {
         let amb = mixv(Pp[2], Pc[2], e)
         ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .radialGradient(
             Gradient(colors: [col(mixv(amb, white3, 0.35), 0.55), col(amb, 0)]), center: c, startRadius: L.bo * 0.6, endRadius: 420 * k))
+        // depth: soft lights floating in front of the backdrop, sliding when you lean the phone
+        var bk = ctx
+        let lx = MotionHub.shared.leanX, ly = MotionHub.shared.leanY
+        for o in model.bokeh {
+            let depth = 0.4 + o.z
+            let x = o.x * Double(size.width) - lx * 46 * depth
+            let y = o.y * Double(size.height) - ly * 34 * depth + sin(now * 0.15 + o.x * 6) * 8
+            let rr = o.r * Double(k) * (0.7 + o.z * 0.6)
+            let pc = mixv(Pp[o.c], Pc[o.c], e)
+            bk.fill(Path(ellipseIn: CGRect(x: x - rr, y: y - rr, width: rr * 2, height: rr * 2)),
+                    with: .radialGradient(Gradient(colors: [col(mixv(pc, white3, 0.5), 0.22), col(mixv(pc, white3, 0.6), 0.08), col(pc, 0)]),
+                                          center: CGPoint(x: x, y: y), startRadius: 0, endRadius: rr))
+        }
         // the phrase, engraved in an arc above the eye
         arcText(&ctx, phrase, center: c, r: L.bo + 16 * k, around: -.pi / 2, font: .system(size: 14 * k, design: .serif).italic(), color: col(ink3, 0.8))
         // iris: the new colour spreads out of the pupil like ink
@@ -557,20 +568,20 @@ struct IrisHome: View {
                         with: .color(col(b.c, b.life)))
             }
         }
-        // pupil: today's theme, in white on deep black
-        let pr = CGRect(x: c.x - L.rp, y: c.y - L.rp, width: L.rp * 2, height: L.rp * 2)
-        ctx.fill(Path(ellipseIn: pr), with: .radialGradient(Gradient(colors: [col(mixv(mixv(Pp[0], Pc[0], e), black3, 0.4)), Color(red: 0.02, green: 0.01, blue: 0.03)]),
-                                                                center: CGPoint(x: c.x - L.rp * 0.3, y: c.y - L.rp * 0.3), startRadius: 2, endRadius: L.rp))
+        // pupil: the nectar of the selected theme, liquid, level with the world
+        model.shownLevel += (shown[model.cur].level - model.shownLevel) * 0.06
+        let palMix = (0..<4).map { mixv(Pp[$0], Pc[$0], e) }
+        model.orb.draw(&ctx, c: c, r: L.rp, level: model.shownLevel, pal: palMix, now: now, glow: 0.7)
         let sh = shown[model.cur]
         var tx = ctx
         tx.opacity = min(1, tr * 2)
+        tx.addFilter(.shadow(color: .black.opacity(0.6), radius: 4 * k))
         tx.draw(Text(IrisThemes.all[model.cur].name).font(.system(size: 11 * k, weight: .medium)).foregroundColor(col(mixv(Pc[2], white3, 0.4))),
                 at: CGPoint(x: c.x, y: c.y - 20 * k))
         tx.draw(Text(sh.big).font(.system(size: (sh.big.count > 6 ? 22 : 28) * k, weight: .light, design: .serif)).foregroundColor(.white),
                 at: CGPoint(x: c.x, y: c.y + 4 * k))
         tx.draw(Text(sh.small).font(.system(size: 9.5 * k)).foregroundColor(.white.opacity(0.75)),
                 at: CGPoint(x: c.x, y: c.y + 24 * k))
-        ctx.fill(Path(ellipseIn: CGRect(x: c.x - L.rp * 0.64, y: c.y - L.rp * 0.66, width: L.rp * 0.48, height: L.rp * 0.16)), with: .color(.white.opacity(0.3)))
         // bezel of precious metal with its stones
         if let bz = art.bezel {
             var bl = ctx

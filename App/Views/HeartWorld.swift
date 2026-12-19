@@ -1,5 +1,6 @@
 import SwiftUI
 import CoreMotion
+import CoreImage
 
 // MARK: - Colours of a world (the iris of its theme, seen from the inside)
 
@@ -13,9 +14,19 @@ private let wBlack = SIMD3<Double>(0, 0, 0)
 enum WorldBackdrop {
     private static var cache: [String: UIImage] = [:]
 
-    static func image(_ th: IrisTheme, size: CGSize, focus: CGPoint) -> UIImage {
-        let key = "\(th.name)-\(Int(size.width))-\(Int(size.height))"
+    static func image(_ th: IrisTheme, size: CGSize, focus: CGPoint, blurred: Bool = false) -> UIImage {
+        let key = "\(th.name)-\(Int(size.width))-\(Int(size.height))-\(blurred)"
         if let c = cache[key] { return c }
+        if blurred {
+            let sharp = image(th, size: size, focus: focus)
+            guard size.width > 1, let cg = sharp.cgImage else { return sharp }
+            let ci = CIImage(cgImage: cg)
+            let out = ci.clampedToExtent().applyingGaussianBlur(sigma: 9 * Double(sharp.scale)).cropped(to: ci.extent)
+            guard let res = CIContext().createCGImage(out, from: ci.extent) else { return sharp }
+            let img = UIImage(cgImage: res, scale: sharp.scale, orientation: .up)
+            cache[key] = img
+            return img
+        }
         let P = th.pal
         let fmt = UIGraphicsImageRendererFormat()
         fmt.scale = 2
@@ -23,7 +34,7 @@ enum WorldBackdrop {
         let img = UIGraphicsImageRenderer(size: size, format: fmt).image { ctx in
             let g = ctx.cgContext
             let space = CGColorSpaceCreateDeviceRGB()
-            let base = CGGradient(colorsSpace: space, colors: [wucol(wmix(P[0], wBlack, 0.25)).cgColor, wucol(wmix(P[0], wBlack, 0.7)).cgColor] as CFArray,
+            let base = CGGradient(colorsSpace: space, colors: [wucol(wmix(P[0], wBlack, 0.55)).cgColor, wucol(wmix(P[0], wBlack, 0.92)).cgColor] as CFArray,
                                   locations: [0, 1])!
             g.drawLinearGradient(base, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
             let reach = hypot(size.width, size.height) * 1.1
@@ -35,7 +46,7 @@ enum WorldBackdrop {
                 let r2 = r1 + Double(reach) * (0.25 + 0.75 * r.next())
                 let m = 0.5 + 0.5 * sin(a * 3 + 1.3) * cos(a * 2 - 0.4)
                 let c = wmix(wmix(P[1], P[2], m), P[3], pow(r.next(), 3))
-                g.setStrokeColor(wucol(c, 0.035 + 0.06 * r.next()).cgColor)
+                g.setStrokeColor(wucol(c, 0.03 + 0.05 * r.next()).cgColor)
                 g.setLineWidth(0.4 + r.next() * 2.2)
                 let wob = (r.next() - 0.5) * 0.05
                 g.move(to: CGPoint(x: focus.x + cos(a) * r1, y: focus.y + sin(a) * r1))
@@ -74,9 +85,9 @@ struct WorldCard: ViewModifier {
             .background {
                 RoundedRectangle(cornerRadius: 26, style: .continuous)
                     .fill(.ultraThinMaterial)
-                    .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(wcol(wmix(tint, wBlack, 0.6), 0.25)))
+                    .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color.black.opacity(0.45)))
                     .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
-                        .strokeBorder(LinearGradient(colors: [wcol(wmix(tint, wWhite, 0.4), 0.7), wcol(tint, 0.15), wcol(tint, 0.4)],
+                        .strokeBorder(LinearGradient(colors: [.white.opacity(0.55), wcol(tint, 0.08), wcol(tint, 0.45)],
                                                      startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
                     .shadow(color: wcol(tint, 0.25), radius: 18, y: 6)
             }
@@ -107,20 +118,21 @@ struct HeartCore: View {
     @EnvironmentObject var polar: PolarService
     @EnvironmentObject var engine: AnalysisEngine
     let pal: [SIMD3<Double>]
+    let level: Double
+    let grade: String
     @State private var feeling = false
-    @State private var lastBeat: Double = -1
-    @State private var rings: [Double] = []
+    @State private var orb = LiquidOrb()
 
     var body: some View {
         let live = polar.currentHR
         let rest = engine.lastNight?.rhr ?? Prefs.lastRHR
-        VStack(spacing: 10) {
+        return VStack(spacing: 10) {
             TimelineView(.animation) { tl in
                 Canvas { ctx, size in
                     drawCore(&ctx, size: size, now: tl.date, live: live != nil, rate: Double(live ?? Int(rest.rounded())))
                 }
             }
-            .frame(height: 300)
+            .frame(height: 320)
             .contentShape(Circle())
             .onLongPressGesture(minimumDuration: 0.3, maximumDistance: 40, perform: {}, onPressingChanged: { p in
                 if p && live != nil { feeling = true; BodyHaptics.shared.start(.heart) } else if !p { feeling = false; BodyHaptics.shared.stop() }
@@ -128,18 +140,22 @@ struct HeartCore: View {
             .overlay {
                 VStack(spacing: 0) {
                     Text(live.map { "\($0)" } ?? "\(Int(rest.rounded()))")
-                        .font(.system(size: 64, weight: .thin, design: .serif)).foregroundStyle(.white)
-                        .contentTransition(.numericText()).shadow(color: .black.opacity(0.4), radius: 8)
+                        .font(.system(size: 58, weight: .thin, design: .serif)).foregroundStyle(.white)
+                        .contentTransition(.numericText()).shadow(color: .black.opacity(0.55), radius: 10)
                     Text(live != nil ? "bpm en direct" : "bpm au repos cette nuit")
-                        .font(.system(size: 12, weight: .light)).foregroundStyle(.white.opacity(0.8))
+                        .font(.system(size: 11, weight: .light)).foregroundStyle(.white.opacity(0.85)).shadow(color: .black.opacity(0.5), radius: 4)
+                    Text("nectar \(grade.lowercased())")
+                        .font(.system(size: 12, design: .serif).italic()).foregroundStyle(Color(red: 1, green: 0.87, blue: 0.6))
+                        .shadow(color: .black.opacity(0.6), radius: 4).padding(.top, 6)
                 }
                 .allowsHitTesting(false)
             }
             Text(feeling ? "Tu sens ton cœur : une vibration à chaque battement"
-                 : (live != nil ? "Maintiens le cœur pour le sentir battre" : "Mets la ceinture pour le direct"))
-                .font(.system(size: 12, weight: .light)).foregroundStyle(.white.opacity(0.7))
+                 : (live != nil ? "Maintiens le cœur pour le sentir battre · penche pour faire couler son nectar" : "Mets la ceinture pour le direct · penche pour faire couler son nectar"))
+                .font(.system(size: 12, weight: .light)).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.center)
         }
-        .onDisappear { BodyHaptics.shared.stop() }
+        .onAppear { MotionHub.shared.start() }
+        .onDisappear { BodyHaptics.shared.stop(); MotionHub.shared.stop() }
     }
 
     private func drawCore(_ ctx: inout GraphicsContext, size: CGSize, now: Date, live: Bool, rate: Double) {
@@ -151,55 +167,139 @@ struct HeartCore: View {
         } else {
             let per = 60 / max(30, rate)
             let ph = t.truncatingRemainder(dividingBy: per) / per
-            pulse = 0.55 * (exp(-ph * 9) + 0.25 * exp(-pow((ph - 0.32) * 14, 2)))
+            pulse = 0.6 * (exp(-ph * 9) + 0.25 * exp(-pow((ph - 0.32) * 14, 2)))
         }
         pulse = min(1, pulse)
-        let R = min(size.width, size.height) * 0.32
-        let core = R * (0.62 + 0.1 * pulse)
-        // halo
+        orb.step(t, tilt: MotionHub.shared.tilt, pulse: pulse)
+        let R = min(size.width, size.height) * 0.36
+        let core = R * (0.7 + 0.045 * pulse)
         ctx.fill(Path(ellipseIn: CGRect(x: c.x - R * 1.6, y: c.y - R * 1.6, width: R * 3.2, height: R * 3.2)),
-                 with: .radialGradient(Gradient(colors: [wcol(pal[1], 0.45 + 0.35 * pulse), wcol(pal[1], 0)]), center: c, startRadius: core * 0.6, endRadius: R * 1.6))
-        // echo rings, one per beat
+                 with: .radialGradient(Gradient(colors: [wcol(pal[1], 0.4 + 0.35 * pulse), wcol(pal[1], 0)]), center: c, startRadius: core * 0.8, endRadius: R * 1.6))
         let per = 60 / max(30, rate)
         for j in 0..<3 {
             let k = (t / per + Double(j) / 3).truncatingRemainder(dividingBy: 1)
-            let rr = core + k * R * 0.95
+            let rr = core + k * R * 0.9
             ctx.stroke(Path(ellipseIn: CGRect(x: c.x - rr, y: c.y - rr, width: rr * 2, height: rr * 2)),
-                       with: .color(wcol(wmix(pal[2], wWhite, 0.3), 0.45 * (1 - k))), lineWidth: 1.2)
+                       with: .color(wcol(wmix(pal[2], wWhite, 0.3), 0.4 * (1 - k))), lineWidth: 1.2)
         }
-        // fibres of a little iris that breathe in with each beat
+        // its iris: fibres that breathe in with each beat
         var lay = ctx
         lay.blendMode = .plusLighter
-        for i in 0..<220 {
-            let a = Double(i) / 220 * .pi * 2 + sin(Double(i) * 12.9898) * 0.02
+        for i in 0..<260 {
+            let a = Double(i) / 260 * .pi * 2 + sin(Double(i) * 12.9898) * 0.02
             let seed = abs(sin(Double(i) * 78.233))
-            let r1 = core * 1.02
-            let r2 = core * (1.25 + 0.5 * seed) * (1 + 0.08 * pulse)
+            let r1 = core * 1.03
+            let r2 = core * (1.22 + 0.5 * seed) * (1 + 0.07 * pulse)
             var p = Path()
             p.move(to: CGPoint(x: c.x + cos(a) * r1, y: c.y + sin(a) * r1))
             p.addLine(to: CGPoint(x: c.x + cos(a) * r2, y: c.y + sin(a) * r2))
-            let cl = wmix(pal[2], pal[3], seed)
-            lay.stroke(p, with: .color(wcol(cl, 0.18 + 0.2 * pulse)), lineWidth: 0.8)
+            lay.stroke(p, with: .color(wcol(wmix(pal[2], pal[3], seed), 0.16 + 0.2 * pulse)), lineWidth: 0.8)
         }
-        // the beating core
-        ctx.drawLayer { l in
-            l.addFilter(.shadow(color: wcol(pal[1], 0.9), radius: 20 + 20 * pulse))
-            l.fill(Path(ellipseIn: CGRect(x: c.x - core, y: c.y - core, width: core * 2, height: core * 2)),
-                   with: .radialGradient(Gradient(colors: [wcol(wmix(pal[2], wWhite, 0.55)), wcol(pal[1]), wcol(wmix(pal[0], wBlack, 0.3))]),
-                                         center: CGPoint(x: c.x - core * 0.3, y: c.y - core * 0.35), startRadius: 2, endRadius: core * 1.1))
-        }
-        // glitter around it
         var gl = ctx
         gl.blendMode = .plusLighter
-        for i in 0..<90 {
-            let a = Double(i) * 2.399 + t * 0.05
-            let rr = core * (1.02 + 0.12 * abs(sin(Double(i) * 3.1)))
+        for i in 0..<110 {
+            let a = Double(i) * 2.399 + t * 0.04
+            let rr = core * (1.03 + 0.1 * abs(sin(Double(i) * 3.1)))
             let tw = 0.3 + 0.7 * pow(0.5 + 0.5 * sin(t * (0.8 + Double(i % 7) * 0.3) + Double(i)), 3)
             let s = 0.6 + 1.1 * tw
             gl.fill(Path(ellipseIn: CGRect(x: c.x + cos(a) * rr - s, y: c.y + sin(a) * rr - s, width: s * 2, height: s * 2)),
                     with: .color(Color(red: 1, green: 0.85, blue: 0.55).opacity(tw)))
         }
-        ctx.fill(Path(ellipseIn: CGRect(x: c.x - core * 0.62, y: c.y - core * 0.7, width: core * 0.5, height: core * 0.18)), with: .color(.white.opacity(0.35)))
+        // the pupil holds the nectar of the heart
+        orb.draw(&ctx, c: c, r: core, level: level, pal: pal, now: t, glow: 0.6 + 0.4 * pulse)
+    }
+}
+
+/// Your heart through the day: turn the dial hour by hour
+struct HourDial: View {
+    let pal: [SIMD3<Double>]
+    @State private var hour = Calendar.current.component(.hour, from: Date())
+    @State private var hourly: [Int: (avg: Double, min: Double, max: Double)] = [:]
+
+    var body: some View {
+        VStack(spacing: 12) {
+            GeometryReader { geo in
+                let side = min(geo.size.width, 280)
+                let c = CGPoint(x: geo.size.width / 2, y: side / 2)
+                ZStack {
+                    Canvas { ctx, size in draw(&ctx, c: c, side: side) }
+                    VStack(spacing: 2) {
+                        Text(String(format: "%02d:00 – %02d:59", hour, hour)).font(.system(size: 12, weight: .light)).foregroundStyle(.white.opacity(0.75))
+                        Text(hourly[hour].map { "\(Int($0.avg.rounded()))" } ?? "—").font(.system(size: 44, weight: .thin, design: .serif)).foregroundStyle(.white)
+                            .contentTransition(.numericText())
+                        Text(hourly[hour].map { "bpm · de \(Int($0.min.rounded())) à \(Int($0.max.rounded()))" } ?? "pas de données")
+                            .font(.system(size: 11, weight: .light)).foregroundStyle(.white.opacity(0.7))
+                    }
+                    .position(c)
+                }
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0).onChanged { v in
+                    let a = atan2(Double(v.location.y - c.y), Double(v.location.x - c.x)) + .pi / 2
+                    let aa = a < 0 ? a + .pi * 2 : a
+                    let h = Int((aa / (.pi * 2) * 24).rounded()) % 24
+                    if h != hour { withAnimation(.snappy) { hour = h } }
+                })
+            }
+            .frame(height: 280)
+            .sensoryFeedback(.selection, trigger: hour)
+            Text("Fais tourner la molette pour parcourir ta journée heure par heure")
+                .font(.system(size: 11, weight: .light)).foregroundStyle(.white.opacity(0.6))
+        }
+        .task { load() }
+    }
+
+    private func draw(_ ctx: inout GraphicsContext, c: CGPoint, side: CGFloat) {
+        let R = side / 2 - 8, r0 = R * 0.6
+        let vals = hourly.values.map { $0.avg }
+        let lo = (vals.min() ?? 50) - 5, hi = max((vals.max() ?? 100) + 5, lo + 20)
+        ctx.stroke(Path(ellipseIn: CGRect(x: c.x - R, y: c.y - R, width: R * 2, height: R * 2)), with: .color(.white.opacity(0.12)), lineWidth: 1)
+        let now = Calendar.current.component(.hour, from: Date())
+        for h in 0..<24 {
+            let a = Double(h) / 24 * .pi * 2 - .pi / 2
+            let v = hourly[h]?.avg
+            let k = v.map { ($0 - lo) / (hi - lo) } ?? 0
+            let r1 = r0, r2 = r0 + (R - r0) * (0.12 + 0.88 * k)
+            var p = Path()
+            p.move(to: CGPoint(x: c.x + cos(a) * r1, y: c.y + sin(a) * r1))
+            p.addLine(to: CGPoint(x: c.x + cos(a) * r2, y: c.y + sin(a) * r2))
+            let on = h == hour
+            var l = ctx
+            if on { l.addFilter(.shadow(color: wcol(pal[1]), radius: 8)) }
+            l.stroke(p, with: .linearGradient(Gradient(colors: [wcol(pal[1], v == nil ? 0.15 : (on ? 1 : 0.6)), wcol(wmix(pal[2], wWhite, 0.3), v == nil ? 0.1 : (on ? 1 : 0.7))]),
+                                              startPoint: CGPoint(x: c.x + cos(a) * r1, y: c.y + sin(a) * r1), endPoint: CGPoint(x: c.x + cos(a) * r2, y: c.y + sin(a) * r2)),
+                     style: StrokeStyle(lineWidth: on ? 7 : 5, lineCap: .round))
+            if h % 6 == 0 {
+                ctx.draw(Text("\(h) h").font(.system(size: 10, weight: .light)).foregroundColor(.white.opacity(0.55)),
+                         at: CGPoint(x: c.x + cos(a) * (R + 2 - 14), y: c.y + sin(a) * (R + 2 - 14)))
+            }
+            if h == now {
+                ctx.fill(Path(ellipseIn: CGRect(x: c.x + cos(a) * (r0 - 10) - 2.5, y: c.y + sin(a) * (r0 - 10) - 2.5, width: 5, height: 5)), with: .color(.white))
+            }
+        }
+        let a = Double(hour) / 24 * .pi * 2 - .pi / 2
+        let knob = CGPoint(x: c.x + cos(a) * (R + 1), y: c.y + sin(a) * (R + 1))
+        ctx.drawLayer { k in
+            k.addFilter(.shadow(color: wcol(pal[1]), radius: 10))
+            k.fill(Path(ellipseIn: CGRect(x: knob.x - 9, y: knob.y - 9, width: 18, height: 18)),
+                   with: .radialGradient(Gradient(colors: [.white, wcol(wmix(pal[2], wWhite, 0.3)), wcol(pal[1])]), center: CGPoint(x: knob.x - 3, y: knob.y - 3), startRadius: 1, endRadius: 10))
+        }
+    }
+
+    private func load() {
+        let start = Calendar.current.startOfDay(for: Date())
+        Task.detached(priority: .userInitiated) {
+            let mins = DataStore.shared.minutes(from: start, to: start.addingTimeInterval(86400))
+            var buckets: [Int: [Double]] = [:]
+            for m in mins {
+                guard let hr = m.hr, m.validFrac >= 0.5 else { continue }
+                let hh = Calendar.current.component(.hour, from: Date(timeIntervalSince1970: m.t))
+                buckets[hh, default: []].append(hr)
+            }
+            var out: [Int: (avg: Double, min: Double, max: Double)] = [:]
+            for (k, v) in buckets where !v.isEmpty { out[k] = (v.reduce(0, +) / Double(v.count), v.min() ?? 0, v.max() ?? 0) }
+            let result = out
+            await MainActor.run { hourly = result }
+        }
     }
 }
 
@@ -211,23 +311,15 @@ final class SapModel {
     var u: [Double] = []
     var specks: [(u: Double, f: Double, p: Double)] = []
     var fillSeed = -1.0
-    var tilt = 0.0, tiltS = 0.0
+    var tiltS = 0.0
     var last: Double?
-    let motion = CMMotionManager()
 
     init() {
         var r = IrisRandom(s: 31)
         for _ in 0..<70 { specks.append((u: r.next(), f: r.next(), p: r.next() * 6)) }
     }
-    func start() {
-        guard motion.isDeviceMotionAvailable, !motion.isDeviceMotionActive else { return }
-        motion.deviceMotionUpdateInterval = 1.0 / 60
-        motion.startDeviceMotionUpdates(to: .main) { [weak self] m, _ in
-            guard let g = m?.gravity else { return }
-            self?.tilt = max(-0.9, min(0.9, atan2(g.x, -g.y)))
-        }
-    }
-    func stop() { motion.stopDeviceMotionUpdates() }
+    func start() { MotionHub.shared.start() }
+    func stop() { MotionHub.shared.stop() }
 
     func step(_ now: Double, fill: Double, cells: Int, len: Double, capH: Double) {
         let dt = min(0.05, max(0.001, now - (last ?? now - 1.0 / 60)))
@@ -238,12 +330,16 @@ final class SapModel {
             q = Array(repeating: 0, count: cells + 1); u = Array(repeating: 0, count: cells)
             fillSeed = fill
         }
-        tiltS += (tilt - tiltS) * min(1, 0.05 * f)
+        tiltS += (MotionHub.shared.tilt - tiltS) * min(1, 0.12 * f)
         let sn = sin(tiltS), cs = cos(tiltS)
         let dx = len / Double(cells)
         let sc = len / 238
-        let K = 0.03 / (sc * sc), hmax = capH - 8 * sc, sdt = 0.0007 * sc * sc
-        for _ in 0..<max(1, Int((24 * f).rounded())) {
+        let K = 0.14 / (sc * sc), hmax = capH - 8 * sc
+        let dmax = K * hmax * hmax * hmax * max(0.2, cs)
+        let sdtMax = 0.4 * dx * dx / max(1, dmax)
+        let subs = min(420, max(1, Int((dt / sdtMax).rounded(.up))))
+        let sdt = dt / Double(subs)
+        for _ in 0..<subs {
             q[0] = 0; q[cells] = 0
             for i in 0..<(cells - 1) {
                 let hm = (h[i] + h[i + 1]) / 2
@@ -455,9 +551,10 @@ struct HeartWorldPage: View {
         GeometryReader { geo in
             ScrollView {
                 VStack(spacing: 18) {
-                    HeartCore(pal: P).padding(.top, 8)
+                    HeartCore(pal: P, level: reading?.level ?? 0.25, grade: NectarGrade.names[NectarGrade.grade(reading?.level ?? 0.25)]).padding(.top, 4)
                     stats(P)
-                    nectar(reading, P)
+                    WorldTitle(text: "Ton cœur dans la journée", tint: P[1])
+                    HourDial(pal: P).worldCard(P[1])
                     WorldTitle(text: "Tes moyennes cardiaques", tint: P[1])
                     averages(P)
                     WorldTitle(text: "Récupération après l'effort", tint: P[1])
@@ -467,10 +564,7 @@ struct HeartWorldPage: View {
                 }
                 .padding(.horizontal, 18).padding(.bottom, 40)
             }
-            .background {
-                Image(uiImage: WorldBackdrop.image(th, size: geo.size, focus: CGPoint(x: geo.size.width / 2, y: 170)))
-                    .resizable().ignoresSafeArea()
-            }
+            .background { DepthBackdrop(theme: th, focus: 190) }
         }
         .navigationTitle("Cœur")
         .navigationBarTitleDisplayMode(.inline)
@@ -515,9 +609,9 @@ struct HeartWorldPage: View {
     private func averages(_ P: [SIMD3<Double>]) -> some View {
         VStack(spacing: 14) {
             HStack(spacing: 6) {
-                ForEach([7, 30, 90], id: \.self) { d in
+                ForEach([(7, "7 j"), (30, "1 mois"), (90, "3 mois"), (180, "6 mois"), (365, "1 an")], id: \.0) { d, label in
                     Button { withAnimation(.spring(response: 0.35)) { days = d } } label: {
-                        Text("\(d) j").font(.system(size: 13, weight: days == d ? .semibold : .light))
+                        Text(label).font(.system(size: 12, weight: days == d ? .semibold : .light))
                             .foregroundStyle(.white.opacity(days == d ? 1 : 0.65))
                             .padding(.vertical, 7).frame(maxWidth: .infinity)
                             .background(Capsule().fill(days == d ? wcol(P[1], 0.45) : .white.opacity(0.06)))
