@@ -39,6 +39,13 @@ Renseigne ton poids, ta taille, ta **longueur de jambe** (du haut de l'os de la 
 
 ---
 
+## Nouveautés v15 : Nectar, l'œil
+
+- **Accueil : l'œil.** Un iris aux couleurs néon façon macro, qui prend la palette du thème sélectionné. Le centre affiche ce thème ; le toucher ouvre sa page.
+- **La lunette** en métal précieux, avec une pierre sertie par thème et son nom gravé. On la tourne du doigt (inertie, aimantation) ou on touche une pierre. Chaque changement de thème se fait en diffusion d'encre depuis la pupille, avec une gerbe de paillettes.
+- **Le Nectar** (ta récupération) est une sève nacrée dans une capsule de verre en bas de l'écran : elle coule lentement quand tu penches le téléphone (gyroscope) et laisse un film sur le verre. La toucher ouvre la distillerie.
+- **Glisser vers le haut** ouvre la page Thèmes (tous les thèmes, distillerie, observatoire, séance, saisie, ceinture, réglages).
+
 ## Nouveautés v14 : l'app des nectars
 
 Ton corps produit des nectars ; l'app les stocke, les produit sous tes yeux, les travaille et les retrouve dans le temps.

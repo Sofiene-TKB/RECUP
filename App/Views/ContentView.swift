@@ -4,7 +4,7 @@ struct ContentView: View {
     @AppStorage("askedNotifications") private var askedNotifications = false
 
     var body: some View {
-        HiveHome()
+        IrisHome()
         .preferredColorScheme(.dark)
         .font(.system(size: 16, weight: .light))
         .toggleStyle(LuxToggleStyle())
