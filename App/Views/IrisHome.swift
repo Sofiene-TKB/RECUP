@@ -30,7 +30,7 @@ private let white3 = SIMD3<Double>(255, 255, 255)
 private let black3 = SIMD3<Double>(0, 0, 0)
 private let ink3 = SIMD3<Double>(64, 54, 62)
 
-struct SeededRandom {
+struct IrisRandom {
     var s: UInt64
     mutating func next() -> Double {
         s = s &* 6364136223846793005 &+ 1442695040888963407
@@ -92,7 +92,7 @@ final class IrisArt {
         let fmt = UIGraphicsImageRendererFormat()
         fmt.scale = 2.5
         let P = th.pal
-        var r = SeededRandom(s: 1234)
+        var r = IrisRandom(s: 1234)
         let sharp = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: fmt).image { ctx in
             let g = ctx.cgContext
             let o = CGPoint(x: side / 2, y: side / 2)
@@ -229,7 +229,7 @@ final class IrisArt {
             let gr = CGGradient(colorsSpace: space, colors: [UIColor(red: 0.985, green: 0.976, blue: 0.972, alpha: 1).cgColor,
                                                              UIColor(red: 0.92, green: 0.9, blue: 0.925, alpha: 1).cgColor] as CFArray, locations: [0, 1])!
             g.drawLinearGradient(gr, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
-            var r = SeededRandom(s: 99)
+            var r = IrisRandom(s: 99)
             g.setLineWidth(0.6)
             for i in 0..<360 {
                 let a = Double(i) / 360 * .pi * 2
@@ -268,11 +268,16 @@ final class IrisModel {
     let haptic = UISelectionFeedbackGenerator()
 
     init() {
-        var r = SeededRandom(s: 7)
+        var r = IrisRandom(s: 7)
         for i in 0..<220 {
             let ring = i < 150
-            glints.append(Glint(a: r.next() * .pi * 2, r: ring ? 1 + pow(r.next(), 2) * 12 : 14 + r.next() * 72,
-                                s: 0.4 + r.next() * 1.2, p: r.next() * 6, f: 0.5 + r.next() * 2))
+            let a: Double = r.next() * Double.pi * 2
+            let u: Double = r.next()
+            let rad: Double = ring ? 1 + u * u * 12 : 14 + u * 72
+            let sz: Double = 0.4 + r.next() * 1.2
+            let ph: Double = r.next() * 6
+            let fr: Double = 0.5 + r.next() * 2
+            glints.append(Glint(a: a, r: rad, s: sz, p: ph, f: fr))
         }
         for _ in 0..<90 { specks.append((u: r.next(), f: r.next(), p: r.next() * 6)) }
     }
