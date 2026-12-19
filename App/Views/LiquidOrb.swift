@@ -7,7 +7,7 @@ private let lBlack = SIMD3<Double>(0, 0, 0)
 
 /// A nectar held in a glass sphere: it stays level with the world when you tilt the phone,
 /// sloshes, and each heartbeat sends a ripple across its surface.
-final class LiquidOrb {
+final class NectarOrb {
     let n = 56
     var hgt: [Double]
     var vel: [Double]

@@ -121,7 +121,7 @@ struct HeartCore: View {
     let level: Double
     let grade: String
     @State private var feeling = false
-    @State private var orb = LiquidOrb()
+    @State private var orb = NectarOrb()
 
     var body: some View {
         let live = polar.currentHR

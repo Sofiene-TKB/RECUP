@@ -265,7 +265,7 @@ final class IrisModel {
     var tiltS = 0.0
     var last: Double?
     let haptic = UISelectionFeedbackGenerator()
-    let orb = LiquidOrb()
+    let orb = NectarOrb()
     var shownLevel = 0.5
     var bokeh: [(x: Double, y: Double, r: Double, z: Double, c: Int)] = []
 
