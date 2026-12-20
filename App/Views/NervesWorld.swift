@@ -122,6 +122,7 @@ struct NervesWorldPage: View {
                     }
                 }
                 .padding(.top, 8)
+                NervesRecapCard(tint: P[1])
                 WorldTitle(text: "Passer en parasympathique", tint: P[1])
                 VStack(alignment: .leading, spacing: 12) {
                     step("1", "Respire lentement : environ 6 respirations par minute, expiration plus longue que l'inspiration.")

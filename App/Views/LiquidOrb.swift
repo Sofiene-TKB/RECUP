@@ -98,6 +98,11 @@ final class VesselField {
 /// pour towards gravity whatever you do with the phone, slosh, climb the walls, splash when you shake it.
 final class NectarOrb {
     static let full = 240.0
+    private let quota: Double
+    private var capCount = 240
+    private var sAngle: Double?
+    private var sPlane = 1.0
+    init(capacity: Double = 260) { quota = capacity }
     private var px: [Double] = [], py: [Double] = []
     private var vx: [Double] = [], vy: [Double] = []
     private var key = ""
@@ -112,16 +117,27 @@ final class NectarOrb {
 
     func step(_ now: Double, tilt: Double, pulse: Double) { self.pulse = pulse }
 
+    /// gravity in screen space, smoothed so the sensor's small trembles don't stir the liquid
     private func gravity() -> (Double, Double) {
+        let a = sAngle ?? MotionHub.shared.angle
+        let m = 9.0 * max(0.3, sPlane)
+        return (sin(a) * m, cos(a) * m)
+    }
+
+    private func smoothGravity(_ dt: Double) {
         let hub = MotionHub.shared
-        let m = 9.0 * max(0.3, hub.inPlane)
-        return (sin(hub.angle) * m, cos(hub.angle) * m)
+        guard let a = sAngle else { sAngle = hub.angle; sPlane = hub.inPlane; return }
+        let k = min(1, dt * 7)
+        var d = hub.angle - a
+        if abs(d) < 0.02 { d = 0 }            // dead zone: a phone held still keeps the surface still
+        sAngle = a + d * k
+        sPlane += (hub.inPlane - sPlane) * k
     }
 
     private func setUp(_ key: String, _ unit: Path, count: Int) {
         let f = VesselField.get(key, unit)
         field = f; self.key = key
-        s = (f.area / NectarOrb.full).squareRoot(); h = 2.2 * s
+        s = (f.area / quota).squareRoot(); h = 2.2 * s
         let (gx, gy) = gravity()
         var pts: [(Double, Double)] = []
         var row = 0
@@ -129,13 +145,14 @@ final class NectarOrb {
         while y < VesselField.lo + VesselField.span {
             var x = VesselField.lo + (row % 2 == 1 ? s / 2 : 0)
             while x < VesselField.lo + VesselField.span {
-                if f.sample(x, y).0 > s * 0.5 { pts.append((x, y)) }
+                if f.sample(x, y).0 > s * 0.35 { pts.append((x, y)) }
                 x += s
             }
             y += s * 0.87; row += 1
         }
         pts.sort { $0.0 * gx + $0.1 * gy > $1.0 * gx + $1.1 * gy }
-        let take = pts.prefix(count)
+        capCount = max(10, pts.count)
+        let take = pts.prefix(Int((Double(count) / NectarOrb.full * Double(capCount)).rounded()))
         px = take.map { $0.0 }; py = take.map { $0.1 }
         vx = Array(repeating: 0, count: px.count); vy = vx
         seeds = (0..<px.count).map { _ in Double.random(in: 0..<6.28) }
@@ -204,11 +221,13 @@ final class NectarOrb {
         let n = px.count
         let (gx, gy) = gravity()
         let hub = MotionHub.shared
-        let shakeX = -hub.accX * 9 * 1.6, shakeY = -hub.accY * 9 * 1.6
+        let shaking = abs(hub.accX) + abs(hub.accY) > 0.08
+        let shakeX = shaking ? -hub.accX * 9 : 0, shakeY = shaking ? -hub.accY * 9 : 0
+        let damp = shaking ? 0.996 : 0.982
         let beat = pulse > 0.75 && lastPulse <= 0.75
         lastPulse = pulse
         for i in 0..<n {
-            vx[i] += (gx + shakeX) * dt; vy[i] += (gy + shakeY) * dt
+            vx[i] = (vx[i] + (gx + shakeX) * dt) * damp; vy[i] = (vy[i] + (gy + shakeY) * dt) * damp
             if beat {
                 let dx = px[i] - center.0, dy = py[i] - center.1
                 let l = max(0.05, (dx * dx + dy * dy).squareRoot())
@@ -225,7 +244,7 @@ final class NectarOrb {
             let ux = dx / r, uy = dy / r
             let u = (vx[i] - vx[j]) * ux + (vy[i] - vy[j]) * uy
             if u > 0 {
-                let imp = dt * q * (0.15 * u * 20 + 0.6 * u * u)
+                let imp = dt * q * (6 * u + 0.8 * u * u)
                 vx[i] -= imp * ux * 0.5; vy[i] -= imp * uy * 0.5
                 vx[j] += imp * ux * 0.5; vy[j] += imp * uy * 0.5
             }
@@ -262,7 +281,7 @@ final class NectarOrb {
             px[i] -= mx; py[i] -= my; px[j] += mx; py[j] += my
         }
         // the glass
-        let rad = s * 0.5
+        let rad = s * 0.35
         for i in 0..<n {
             let (dd, nx, ny) = f.sample(px[i], py[i])
             if dd < rad {
@@ -344,12 +363,14 @@ final class NectarOrb {
         let unit = shape ?? Path(ellipseIn: CGRect(x: -1, y: -1, width: 2, height: 2))
         let local = unit.applying(CGAffineTransform(scaleX: r, y: r))
         let outline = local.applying(CGAffineTransform(translationX: c.x, y: c.y))
-        let target = Int((NectarOrb.full * max(0.04, min(0.97, level))).rounded())
-        if key != self.key || field == nil { setUp(key, unit, count: target) }
-        adjust(target)
+        let want = Int((NectarOrb.full * max(0.04, min(0.97, level))).rounded())
+        if key != self.key || field == nil { setUp(key, unit, count: want) }
+        // the level is a share of what the vessel really holds
+        adjust(Int((Double(want) / NectarOrb.full * Double(capCount) * 0.97).rounded()))
         // physics, at a fixed small step whatever the frame rate
         let dt = min(0.05, max(0.0, now - (lastT ?? now - 1.0 / 60)))
         lastT = now
+        smoothGravity(dt)
         let subs = max(1, min(4, Int((dt * 120).rounded())))
         var cxs = 0.0, cys = 0.0
         for i in px.indices { cxs += px[i]; cys += py[i] }

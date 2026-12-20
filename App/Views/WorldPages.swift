@@ -642,6 +642,7 @@ struct PhysiqueWorldPage: View {
                     }
                     .offset(y: 158).allowsHitTesting(false)
                 }
+                CardiacLoadCard(tint: P[1])
                 WorldTitle(text: "Effort du jour", tint: P[1])
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(alignment: .firstTextBaseline) {

@@ -567,6 +567,8 @@ struct HeartWorldPage: View {
                     HourDial(pal: P)
                     WorldTitle(text: "Tes moyennes cardiaques", tint: P[1])
                     averages(P)
+                    WorldTitle(text: "Ta charge cardiaque", tint: P[1])
+                    CardiacLoadCard(tint: P[1])
                     WorldTitle(text: "Récupération après l'effort", tint: P[1])
                     hrr(P)
                     WorldTitle(text: "Courbes", tint: P[1])

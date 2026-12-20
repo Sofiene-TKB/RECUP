@@ -115,6 +115,7 @@ struct SleepWorldPage: View {
                     }
                     .shadow(color: .black.opacity(0.6), radius: 8).allowsHitTesting(false)
                 }
+                NightRecapCard(tint: P[1])
                 if let n = n, n.found {
                     HStack(spacing: 10) {
                         worldTile("Coucher", Fmt.time(n.startDate), "", P[1])
