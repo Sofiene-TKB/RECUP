@@ -48,10 +48,10 @@ struct IrisLayout {
     let cap: CGRect
     init(_ size: CGSize) {
         k = min(size.width / 340, size.height / 720)
-        c = CGPoint(x: size.width / 2, y: size.height * 0.40)
+        c = CGPoint(x: size.width / 2, y: size.height * 0.60)
         ri = 122 * k; rp = 50 * k; bi = ri + 12 * k; bo = ri + 42 * k
-        let cw: CGFloat = 250 * k, ch: CGFloat = 84 * k
-        cap = CGRect(x: size.width / 2 - cw / 2, y: size.height * 0.80 - ch / 2, width: cw, height: ch)
+        let cw: CGFloat = 300 * k, ch: CGFloat = 100 * k
+        cap = CGRect(x: size.width / 2 - cw / 2, y: size.height * 0.205 - ch / 2, width: cw, height: ch)
     }
 }
 
@@ -338,6 +338,7 @@ enum IrisRoute: Hashable {
     case theme(ThemeKind)
     case distillery
     case themes
+    case program(UUID)
 }
 
 struct IrisHome: View {
@@ -372,7 +373,11 @@ struct IrisHome: View {
                 .gesture(DragGesture(minimumDistance: 0).onChanged { v in drag(v, L) }.onEnded { v in end(v, L) })
                 .overlay(alignment: .top) { HomeTopBar(k: L.k, showBelt: $showBelt).padding(.top, 6) }
                 .overlay(alignment: .bottom) {
-                    Text("glisser vers le haut  ·  thèmes").font(.system(size: 11 * L.k)).foregroundStyle(col(ink3, 0.42)).padding(.bottom, 8)
+                    VStack(spacing: 8) {
+                        PinnedOnHome(k: L.k) { id in path.append(.program(id)) }
+                        Text("glisser vers le haut  ·  thèmes").font(.system(size: 11 * L.k)).foregroundStyle(col(ink3, 0.42))
+                    }
+                    .padding(.bottom, 8)
                 }
                 .onAppear { IrisArt.shared.prepare(L, size: geo.size, first: model.selected); model.startMotion() }
                 .onChange(of: geo.size) { _, s in IrisArt.shared.prepare(IrisLayout(s), size: s, first: model.selected) }
@@ -387,6 +392,7 @@ struct IrisHome: View {
                 case .theme(let k): ThemePage(kind: k)
                 case .distillery: AtelierHub()
                 case .themes: ThemesIndex()
+                case .program(let id): ProgramDetailView(id: id)
                 }
             }
             .onAppear { BreathStore.shared.refresh(nights: engine.nights); saveSiri(score: score, phrase: phrase) }
@@ -510,7 +516,7 @@ struct IrisHome: View {
         let irisRect = CGRect(x: -side / 2, y: -side / 2, width: side, height: side)
         ctx.drawLayer { lay in
             lay.clip(to: Path(ellipseIn: CGRect(x: c.x - L.bi, y: c.y - L.bi, width: L.bi * 2, height: L.bi * 2)))
-            if let im = art.image(model.prev) ?? art.image(model.cur) {
+            if let im = (tr < 1 ? art.image(model.prev) : nil) ?? art.image(model.cur) ?? art.image(model.prev) {
                 var l2 = lay
                 l2.translateBy(x: c.x, y: c.y); l2.rotate(by: .radians(rot))
                 l2.draw(Image(uiImage: im), in: irisRect)
@@ -652,26 +658,102 @@ struct IrisHome: View {
         }
     }
 
+    /// The Nectar: a vial of glass held by two jewelled gold caps, the liquid alive inside, the score engraved in the glass
     private func capsule(_ ctx: inout GraphicsContext, L: IrisLayout, now: Double, score: Double?, fill: Double) {
         let k = L.k, R = L.cap
-        ctx.fill(Path(ellipseIn: CGRect(x: R.midX - R.width * 0.45, y: R.maxY + 4 * k, width: R.width * 0.9, height: 14 * k)), with: .color(Color(red: 0.31, green: 0.24, blue: 0.27).opacity(0.16)))
-        let frame = R.insetBy(dx: -5 * k, dy: -5 * k)
-        ctx.fill(Path(roundedRect: frame, cornerRadius: frame.height / 2), with: .linearGradient(
-            Gradient(colors: [Color(red: 0.94, green: 0.89, blue: 0.8), Color(red: 1, green: 0.97, blue: 0.93), Color(red: 0.75, green: 0.64, blue: 0.49), Color(red: 0.95, green: 0.9, blue: 0.82)]),
-            startPoint: CGPoint(x: frame.minX, y: 0), endPoint: CGPoint(x: frame.maxX, y: 0)))
         let t = now.truncatingRemainder(dividingBy: 1000)
-        let nacre: [SIMD3<Double>] = [SIMD3(112, 104, 118), SIMD3(206 + 14 * sin(t * 0.3), 198, 216 + 10 * sin(t * 0.4)),
-                                      SIMD3(246, 238 + 8 * sin(t * 0.5), 252), SIMD3(255, 214 + 20 * sin(t * 0.35), 232)]
-        model.capOrb.draw(&ctx, c: CGPoint(x: R.midX, y: R.midY), r: R.width / 2, level: fill, pal: nacre, now: now, glow: 0.35,
-                          shape: NectarVessel.capsule, key: "capsule")
+        let ink = Color(red: 0.25, green: 0.19, blue: 0.24)
+        // colour of the global state: pearl, warming into gold as the nectar gets richer
+        let q = max(0, min(1, (score ?? 35) / 100))
+        let hue = t * 0.18
+        let pearl = SIMD3<Double>(222 + 22 * sin(hue), 196 + 20 * sin(hue + 2.1), 226 + 22 * sin(hue + 4.2))
+        let gold = SIMD3<Double>(255, 206, 120)
+        let main = mixv(pearl, gold, q * 0.55)
+        let nacre: [SIMD3<Double>] = [mixv(SIMD3(120, 96, 150), SIMD3(170, 110, 60), q * 0.5), main,
+                                      SIMD3(255, 246, 250), SIMD3(150 + 60 * sin(hue + 1), 220, 255)]
+        // shadow and caustic light thrown on the page
+        ctx.fill(Path(ellipseIn: CGRect(x: R.midX - R.width * 0.46, y: R.maxY + 6 * k, width: R.width * 0.92, height: 16 * k)),
+                 with: .radialGradient(Gradient(colors: [ink.opacity(0.22), ink.opacity(0)]), center: CGPoint(x: R.midX, y: R.maxY + 14 * k), startRadius: 0, endRadius: R.width * 0.46))
+        var cst = ctx
+        cst.blendMode = .plusLighter
+        cst.fill(Path(ellipseIn: CGRect(x: R.midX - R.width * 0.3, y: R.maxY + 4 * k, width: R.width * 0.6, height: 10 * k)),
+                 with: .radialGradient(Gradient(colors: [col(main, 0.5), col(main, 0)]), center: CGPoint(x: R.midX, y: R.maxY + 9 * k), startRadius: 0, endRadius: R.width * 0.3))
+        // the glass body between the caps
+        let capW = R.height * 0.42
+        let body = CGRect(x: R.minX + capW * 0.55, y: R.minY, width: R.width - capW * 1.1, height: R.height)
+        let rr = body.width / 2
+        let aspect = body.height / body.width
+        let unit = Path(roundedRect: CGRect(x: -1, y: -aspect, width: 2, height: aspect * 2), cornerRadius: aspect * 0.92)
+        let outline = Path(roundedRect: body, cornerRadius: body.height * 0.46)
+        ctx.drawLayer { g in
+            g.addFilter(.shadow(color: col(main, 0.55), radius: 18 * k))
+            g.fill(outline, with: .color(.white.opacity(0.35)))
+        }
+        model.capOrb.draw(&ctx, c: CGPoint(x: body.midX, y: body.midY), r: rr, level: fill, pal: nacre, now: now, glow: 0.3,
+                          shape: unit, key: "home-vial-\(Int(aspect * 1000))", clearGlass: true)
+        // engraved graduations along the bottom of the glass
+        for i in 1..<10 {
+            let x = body.minX + body.width * CGFloat(i) / 10
+            var tk = Path()
+            tk.move(to: CGPoint(x: x, y: body.maxY - 5 * k)); tk.addLine(to: CGPoint(x: x, y: body.maxY - (i == 5 ? 13 : 9) * k))
+            ctx.stroke(tk, with: .color(.white.opacity(0.55)), lineWidth: 0.7)
+        }
+        // glass: thick walls, a long specular streak, a soft reflection underneath, a lit rim
+        ctx.drawLayer { gl in
+            gl.clip(to: outline)
+            gl.stroke(outline, with: .color(.white.opacity(0.35)), lineWidth: 7 * k)
+            let streak = Path(roundedRect: CGRect(x: body.minX + body.height * 0.35, y: body.minY + body.height * 0.13, width: body.width - body.height * 0.7, height: body.height * 0.1),
+                              cornerRadius: body.height * 0.05)
+            gl.fill(streak, with: .linearGradient(Gradient(colors: [.white.opacity(0), .white.opacity(0.9), .white.opacity(0.75), .white.opacity(0)]),
+                                                  startPoint: CGPoint(x: body.minX, y: 0), endPoint: CGPoint(x: body.maxX, y: 0)))
+            gl.fill(Path(roundedRect: CGRect(x: body.minX + body.height * 0.5, y: body.maxY - body.height * 0.2, width: body.width - body.height, height: body.height * 0.06),
+                         cornerRadius: 2), with: .color(col(mixv(nacre[3], white3, 0.4), 0.45)))
+            // a glint crossing the glass now and then
+            let sweep = (t * 0.12).truncatingRemainder(dividingBy: 1)
+            let gx = body.minX - 40 * k + (body.width + 80 * k) * sweep
+            var band = Path()
+            band.move(to: CGPoint(x: gx, y: body.minY)); band.addLine(to: CGPoint(x: gx + 18 * k, y: body.minY))
+            band.addLine(to: CGPoint(x: gx - 6 * k, y: body.maxY)); band.addLine(to: CGPoint(x: gx - 24 * k, y: body.maxY)); band.closeSubpath()
+            gl.fill(band, with: .color(.white.opacity(0.28 * sin(sweep * .pi))))
+        }
+        ctx.stroke(outline, with: .linearGradient(Gradient(colors: [.white, .white.opacity(0.25), col(mixv(main, white3, 0.2), 0.9)]),
+                                                  startPoint: CGPoint(x: body.minX, y: body.minY), endPoint: CGPoint(x: body.maxX, y: body.maxY)), lineWidth: 1.3)
+        // the two gold caps, ringed and set with a stone
+        for side in [-1.0, 1.0] {
+            let cx = side < 0 ? R.minX + capW * 0.5 : R.maxX - capW * 0.5
+            let capR = CGRect(x: cx - capW / 2, y: R.minY - 3 * k, width: capW, height: R.height + 6 * k)
+            let capPath = Path(roundedRect: capR, cornerRadius: capW * 0.48)
+            ctx.drawLayer { g in
+                g.addFilter(.shadow(color: ink.opacity(0.3), radius: 4 * k, y: 2 * k))
+                g.fill(capPath, with: .linearGradient(Gradient(stops: [
+                    .init(color: Color(red: 0.62, green: 0.48, blue: 0.3), location: 0),
+                    .init(color: Color(red: 1, green: 0.95, blue: 0.82), location: 0.22),
+                    .init(color: Color(red: 0.86, green: 0.72, blue: 0.5), location: 0.45),
+                    .init(color: Color(red: 0.58, green: 0.44, blue: 0.27), location: 0.7),
+                    .init(color: Color(red: 0.95, green: 0.86, blue: 0.68), location: 1)]),
+                    startPoint: CGPoint(x: 0, y: capR.minY), endPoint: CGPoint(x: 0, y: capR.maxY)))
+            }
+            for j in 0..<3 {
+                let x = cx + CGFloat(side) * (-capW * 0.32 + CGFloat(j) * capW * 0.12)
+                var ringP = Path(); ringP.move(to: CGPoint(x: x, y: capR.minY + 4 * k)); ringP.addLine(to: CGPoint(x: x, y: capR.maxY - 4 * k))
+                ctx.stroke(ringP, with: .color(Color(red: 0.45, green: 0.33, blue: 0.2).opacity(0.45)), lineWidth: 0.8)
+                ctx.stroke(ringP.applying(CGAffineTransform(translationX: 0.8, y: 0)), with: .color(.white.opacity(0.6)), lineWidth: 0.6)
+            }
+            let gc = CGPoint(x: cx + CGFloat(side) * capW * 0.12, y: R.midY)
+            gem(&ctx, at: gc, r: 5.5 * k, color: main, level: q, on: true, now: now, seed: side + 9)
+            ctx.stroke(capPath, with: .color(.white.opacity(0.55)), lineWidth: 0.7)
+        }
+        // the score, engraved in the glass
         let value = score.map { "\(Int($0.rounded()))" } ?? "—"
-        let glass = LinearGradient(colors: [.white.opacity(0.98), .white.opacity(0.55), .white.opacity(0.9)], startPoint: .top, endPoint: .bottom)
-        ctx.draw(Text(value).font(.system(size: 40 * k, weight: .thin, design: .serif)).foregroundColor(Color(red: 0.31, green: 0.24, blue: 0.3).opacity(0.28)),
-                 at: CGPoint(x: R.midX + 1.5, y: R.midY - 5 * k))
-        ctx.draw(Text(value).font(.system(size: 40 * k, weight: .thin, design: .serif)).foregroundStyle(glass), at: CGPoint(x: R.midX, y: R.midY - 8 * k))
-        ctx.draw(Text("nectar").font(.system(size: 13 * k, design: .serif).italic()).foregroundColor(Color(red: 0.31, green: 0.24, blue: 0.3).opacity(0.35)),
-                 at: CGPoint(x: R.midX + 0.8, y: R.midY + 22 * k))
-        ctx.draw(Text("nectar").font(.system(size: 13 * k, design: .serif).italic()).foregroundColor(.white), at: CGPoint(x: R.midX, y: R.midY + 21 * k))
+        let fnt = Font.system(size: 46 * k, weight: .thin, design: .serif)
+        ctx.draw(Text(value).font(fnt).foregroundColor(ink.opacity(0.35)), at: CGPoint(x: body.midX + 1, y: body.midY + 1.5))
+        var sc = ctx
+        sc.addFilter(.shadow(color: col(main, 0.9), radius: 8 * k))
+        sc.draw(Text(value).font(fnt).foregroundStyle(LinearGradient(colors: [.white, .white.opacity(0.82), .white], startPoint: .top, endPoint: .bottom)),
+                at: CGPoint(x: body.midX, y: body.midY))
+        let grade = NectarGrade.names[NectarGrade.grade(q)]
+        ctx.draw(Text("N E C T A R   ·   \(grade.uppercased())").font(.system(size: 9.5 * k, weight: .medium)).foregroundColor(ink.opacity(0.55)),
+                 at: CGPoint(x: R.midX, y: R.maxY + 26 * k))
     }
 }
 
@@ -691,6 +773,7 @@ struct ThemesIndex: View {
                 }
                 Rectangle().fill(.white.opacity(0.12)).frame(height: 1).padding(.vertical, 8)
                 NavigationLink { AtelierHub() } label: { row("Distillerie et atelier", theme: nil, icon: "flask") }.buttonStyle(.plain)
+                NavigationLink { ProgramsPage() } label: { row("Mes programmes", theme: nil, icon: "list.star") }.buttonStyle(.plain)
                 NavigationLink { ObservatoryView() } label: { row("Observatoire du temps", theme: nil, icon: "clock.arrow.circlepath") }.buttonStyle(.plain)
                 Button { showStart = true } label: { row("Démarrer une séance", theme: nil, icon: "play.fill") }.buttonStyle(.plain)
                 Button { showLog = true } label: { row("Saisir", theme: nil, icon: "square.and.pencil") }.buttonStyle(.plain)
@@ -795,5 +878,41 @@ struct HomeBeltSheet: View {
                     ToolbarItem(placement: .topBarTrailing) { NavigationLink("Réglages") { SettingsView() } }
                 }
         }
+    }
+}
+
+
+/// Programs pinned on the home: this week's next step, one touch away
+struct PinnedOnHome: View {
+    let k: CGFloat
+    let open: (UUID) -> Void
+    @ObservedObject private var store = ProgramStore.shared
+
+    var body: some View {
+        VStack(spacing: 6) {
+            ForEach(store.home.prefix(2)) { p in
+                let th = IrisThemes.theme(GoalGuides.theme(p.scaleId))
+                Button { open(p.id) } label: {
+                    HStack(spacing: 10) {
+                        ZStack {
+                            Circle().stroke(Color.black.opacity(0.08), lineWidth: 2.5)
+                            Circle().trim(from: 0, to: p.progress).stroke(col(th.pal[1]), style: StrokeStyle(lineWidth: 2.5, lineCap: .round)).rotationEffect(.degrees(-90))
+                        }
+                        .frame(width: 22 * k, height: 22 * k)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("\(p.title) · sem. \(p.currentWeek)").font(.system(size: 11 * k, weight: .semibold)).foregroundStyle(col(ink3, 0.85)).lineLimit(1)
+                            Text(p.nextAction ?? "").font(.system(size: 11 * k, weight: .light)).foregroundStyle(col(ink3, 0.7)).lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.system(size: 10 * k)).foregroundStyle(col(ink3, 0.4))
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 9)
+                    .background(Capsule().fill(.white.opacity(0.55)).shadow(color: col(th.pal[1], 0.25), radius: 10))
+                    .overlay(Capsule().strokeBorder(.white, lineWidth: 0.8))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 28 * k)
     }
 }

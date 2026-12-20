@@ -38,8 +38,9 @@ struct NutritionDay {
 enum Nutrition {
     /// Daily targets for an athlete training jump and speed
     static func targets(trainingDay: Bool) -> (protein: Double, carbs: Double, fat: Double, water: Double) {
-        let m = Prefs.massKg
-        return (protein: 1.8 * m, carbs: (trainingDay ? 6.0 : 4.0) * m, fat: 1.0 * m, water: Prefs.waterGoal)
+        let m = Prefs.massKg, g = NutritionGoals.shared
+        return (protein: g.value(.protein, trainingDay) * m, carbs: g.value(.carbs, trainingDay) * m,
+                fat: g.value(.fat, trainingDay) * m, water: g.value(.water, trainingDay))
     }
 
     static func day(_ key: String, load: DayLoad?, logs: LogStore) -> NutritionDay {
@@ -144,6 +145,79 @@ enum NectarLab {
                                  sealed: d.protein >= t.protein && d.water >= t.water)
         case .coach:
             return nil
+        }
+    }
+}
+
+
+// MARK: - Daily targets: set automatically, changeable by hand
+
+enum NutriKey: String, CaseIterable, Identifiable {
+    case protein, carbs, fat, water
+    var id: String { rawValue }
+    var title: String { switch self { case .protein: return "Protéines"; case .carbs: return "Glucides"; case .fat: return "Lipides"; case .water: return "Eau" } }
+    /// unit of the setting (per kg for the macros, ml per day for water)
+    var unit: String { self == .water ? "ml" : "g/kg" }
+    var range: ClosedRange<Double> { switch self { case .protein: return 0.8...3; case .carbs: return 2...10; case .fat: return 0.4...2; case .water: return 1000...5000 } }
+    var step: Double { self == .water ? 50 : 0.1 }
+}
+
+final class NutritionGoals: ObservableObject {
+    static let shared = NutritionGoals()
+    @Published private(set) var over: [String: Double] = [:]
+    private let key = "nutriCibles"
+    private init() { over = UserDefaults.standard.dictionary(forKey: key) as? [String: Double] ?? [:] }
+
+    static func auto(_ k: NutriKey, _ training: Bool) -> Double {
+        switch k {
+        case .protein: return 1.8
+        case .carbs: return training ? 6 : 4
+        case .fat: return 1.0
+        case .water: return (35 * Prefs.massKg + (training ? 600 : 0)).rounded()
+        }
+    }
+
+    func isAuto(_ k: NutriKey) -> Bool { over[k.rawValue] == nil }
+
+    /// value used today. A hand-set carbohydrate target is the training-day value; rest days take two thirds of it.
+    func value(_ k: NutriKey, _ training: Bool) -> Double {
+        guard let v = over[k.rawValue] else { return NutritionGoals.auto(k, training) }
+        if k == .carbs && !training { return v * 4 / 6 }
+        if k == .water && !training { return max(1000, v - 600) }
+        return v
+    }
+
+    func set(_ k: NutriKey, _ v: Double?) {
+        over[k.rawValue] = v
+        UserDefaults.standard.set(over, forKey: key)
+    }
+
+    /// What a value means, in one sentence
+    static func implication(_ k: NutriKey, _ v: Double) -> String {
+        let m = Prefs.massKg
+        switch k {
+        case .protein:
+            let g = Int((v * m).rounded())
+            if v < 1.2 { return "\(g) g par jour : sous 1,2 g/kg, tu risques de perdre du muscle si tu t'entraînes dur." }
+            if v < 1.6 { return "\(g) g par jour : de quoi entretenir, un peu juste pour gagner en force et en détente." }
+            if v <= 2.2 { return "\(g) g par jour : la zone qui soutient le mieux la force et la récupération, en 3 à 5 prises." }
+            return "\(g) g par jour : au-delà de 2,2 g/kg, aucun gain prouvé, ça prend juste la place des glucides."
+        case .carbs:
+            let g = Int((v * m).rounded())
+            if v < 3 { return "\(g) g les jours d'entraînement : peu de carburant, tes séances explosives et ta récupération en pâtiront." }
+            if v < 5 { return "\(g) g les jours d'entraînement : assez pour des séances courtes ou légères." }
+            if v <= 7 { return "\(g) g les jours d'entraînement : le bon carburant pour sprints et sauts intenses." }
+            return "\(g) g les jours d'entraînement : plutôt pour l'endurance longue, tu risques de dépasser ta dépense."
+        case .fat:
+            let g = Int((v * m).rounded())
+            if v < 0.6 { return "\(g) g par jour : trop peu de lipides peut perturber tes hormones." }
+            if v <= 1.2 { return "\(g) g par jour : zone équilibrée." }
+            return "\(g) g par jour : beaucoup de lipides, ils prennent la place des glucides utiles à l'effort."
+        case .water:
+            let perKg = v / max(m, 30)
+            if perKg < 30 { return String(format: "%.0f ml par kg : sous 30, une petite déshydratation peut te coûter de la puissance.", perKg) }
+            if perKg <= 45 { return String(format: "%.0f ml par kg : bonne hydratation pour ton poids.", perKg) }
+            return String(format: "%.0f ml par kg : utile s'il fait chaud ou si tu transpires beaucoup, sinon inutile.", perKg)
         }
     }
 }

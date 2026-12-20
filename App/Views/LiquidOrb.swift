@@ -5,187 +5,365 @@ private func lcol(_ v: SIMD3<Double>, _ a: Double = 1) -> Color { Color(red: v.x
 private let lWhite = SIMD3<Double>(255, 255, 255)
 private let lBlack = SIMD3<Double>(0, 0, 0)
 
-/// A nectar held in a glass vessel. It follows gravity whatever you do with the phone (tilt it, turn it over),
-/// sloshes, splashes when you shake it, and each heartbeat sends a ripple across its surface.
+/// Signed distance to the walls of a vessel, sampled once on a grid (positive inside)
+final class VesselField {
+    static let lo = -1.25, span = 2.5
+    let g = 84
+    var d: [Double]
+    var gx: [Double], gy: [Double]
+    let area: Double
+    var lattice: [(Double, Double)] = []
+    private static var cache: [String: VesselField] = [:]
+
+    static func get(_ key: String, _ unit: Path) -> VesselField {
+        if let f = cache[key] { return f }
+        let f = VesselField(unit)
+        cache[key] = f
+        return f
+    }
+
+    private init(_ unit: Path) {
+        let n = g, cell = VesselField.span / Double(n)
+        var inside = [Bool](repeating: false, count: n * n)
+        var count = 0
+        for j in 0..<n {
+            for i in 0..<n {
+                let p = CGPoint(x: VesselField.lo + (Double(i) + 0.5) * cell, y: VesselField.lo + (Double(j) + 0.5) * cell)
+                if unit.contains(p) { inside[j * n + i] = true; count += 1 }
+            }
+        }
+        area = Double(count) * cell * cell
+        var border: [(Int, Int)] = []
+        for j in 0..<n {
+            for i in 0..<n {
+                let v = inside[j * n + i]
+                var edge = false
+                for (di, dj) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let ii = i + di, jj = j + dj
+                    let o = (ii < 0 || jj < 0 || ii >= n || jj >= n) ? false : inside[jj * n + ii]
+                    if o != v { edge = true; break }
+                }
+                if edge { border.append((i, j)) }
+            }
+        }
+        d = [Double](repeating: -1, count: n * n)
+        for j in 0..<n {
+            for i in 0..<n {
+                var best = Double.greatestFiniteMagnitude
+                for (bi, bj) in border {
+                    let dx = Double(bi - i), dy = Double(bj - j)
+                    let q = dx * dx + dy * dy
+                    if q < best { best = q }
+                }
+                let dist = (best.squareRoot() + 0.5) * cell
+                d[j * n + i] = inside[j * n + i] ? dist : -dist
+            }
+        }
+        gx = [Double](repeating: 0, count: n * n)
+        gy = [Double](repeating: 0, count: n * n)
+        for j in 0..<n {
+            for i in 0..<n {
+                let x0 = d[j * n + max(0, i - 1)], x1 = d[j * n + min(n - 1, i + 1)]
+                let y0 = d[max(0, j - 1) * n + i], y1 = d[min(n - 1, j + 1) * n + i]
+                let ax = x1 - x0, ay = y1 - y0
+                let l = max(1e-9, (ax * ax + ay * ay).squareRoot())
+                gx[j * n + i] = ax / l; gy[j * n + i] = ay / l
+            }
+        }
+    }
+
+    /// distance and direction towards the inside, at a point of the vessel (bilinear)
+    @inline(__always) func sample(_ x: Double, _ y: Double) -> (Double, Double, Double) {
+        let n = g
+        let fx = (x - VesselField.lo) / VesselField.span * Double(n) - 0.5
+        let fy = (y - VesselField.lo) / VesselField.span * Double(n) - 0.5
+        let i0 = max(0, min(n - 2, Int(fx.rounded(.down)))), j0 = max(0, min(n - 2, Int(fy.rounded(.down))))
+        let tx = max(0, min(1, fx - Double(i0))), ty = max(0, min(1, fy - Double(j0)))
+        func lerp(_ a: [Double]) -> Double {
+            let a00 = a[j0 * n + i0], a10 = a[j0 * n + i0 + 1], a01 = a[(j0 + 1) * n + i0], a11 = a[(j0 + 1) * n + i0 + 1]
+            return (a00 * (1 - tx) + a10 * tx) * (1 - ty) + (a01 * (1 - tx) + a11 * tx) * ty
+        }
+        var dist = lerp(d)
+        // outside the grid: far outside, pointing back to the middle
+        if x < VesselField.lo || y < VesselField.lo || x > VesselField.lo + VesselField.span || y > VesselField.lo + VesselField.span {
+            dist = -1; let l = max(1e-9, (x * x + y * y).squareRoot()); return (dist, -x / l, -y / l)
+        }
+        let ax = lerp(gx), ay = lerp(gy)
+        let l = max(1e-9, (ax * ax + ay * ay).squareRoot())
+        return (dist, ax / l, ay / l)
+    }
+}
+
+/// A nectar held in a glass vessel, simulated as a real liquid: a few hundred droplets that press on each other,
+/// pour towards gravity whatever you do with the phone, slosh, climb the walls, splash when you shake it.
 final class NectarOrb {
-    let n = 64
-    var hgt: [Double]
-    var vel: [Double]
-    private var acc: [Double]
-    var ang = 0.0, angV = 0.0
-    var lastPulse = 0.0
-    var last: Double?
-    var specks: [(x: Double, y: Double, p: Double)] = []
-    private var splash = 0.0
-    private var surfaceY = 0.0                  // in units of r, liquid frame
-    struct Drop { var x, y, vx, vy, life, size: Double }
-    private var drops: [Drop] = []
-    private static var interiors: [String: [CGPoint]] = [:]
+    static let full = 240.0
+    private var px: [Double] = [], py: [Double] = []
+    private var vx: [Double] = [], vy: [Double] = []
+    private var key = ""
+    private var field: VesselField?
+    private var s = 0.1, h = 0.22
+    private var lastT: Double?
+    private var pulse = 0.0, lastPulse = 0.0
+    private var seeds: [Double] = []
+    // neighbour pairs, rebuilt every sub-step
+    private var pi: [Int] = [], pj: [Int] = []
+    private var rho: [Double] = [], rhoN: [Double] = []
 
-    init() {
-        hgt = Array(repeating: 0, count: n)
-        vel = Array(repeating: 0, count: n)
-        acc = Array(repeating: 0, count: n)
-        var r = IrisRandom(s: 51)
-        for _ in 0..<30 { specks.append((x: r.next() * 2 - 1, y: r.next(), p: r.next() * 6)) }
-    }
+    func step(_ now: Double, tilt: Double, pulse: Double) { self.pulse = pulse }
 
-    func step(_ now: Double, tilt: Double, pulse: Double) {
-        let dt = min(0.05, max(0.001, now - (last ?? now - 1.0 / 60)))
-        last = now
+    private func gravity() -> (Double, Double) {
         let hub = MotionHub.shared
-        // the surface turns towards gravity, the short way round, with lag and overshoot
-        var diff = (-hub.angle - ang).truncatingRemainder(dividingBy: 2 * .pi)
-        if diff > .pi { diff -= 2 * .pi }
-        if diff < -.pi { diff += 2 * .pi }
-        let pull = 4 + 36 * hub.inPlane
-        let aa = diff * pull - angV * 6.0
-        angV += aa * dt
-        ang += angV * dt
-        // shakes, seen from the liquid: along the surface they push it sideways, across it they make it jump
-        let along = hub.accX * cos(ang) + hub.accY * sin(ang)
-        let across = -hub.accX * sin(ang) + hub.accY * cos(ang)
-        for i in 0..<n {
-            let x = Double(i) / Double(n - 1) * 2 - 1
-            vel[i] += (-aa * x * 0.05 - along * x * 2.2) * dt * 60 * 0.06
-            vel[i] += across * sin(x * 4 + now * 9) * 0.04 * dt * 60
-        }
-        let jolt = hypot(hub.accX, hub.accY)
-        if jolt > 0.55 { splash = min(1.5, splash + (jolt - 0.55) * 1.8) }
-        if pulse > 0.75 && lastPulse < 0.5 {
-            for i in 0..<n {
-                let x = Double(i) / Double(n - 1) * 2 - 1
-                vel[i] -= 0.22 * exp(-x * x * 20)
-            }
-        }
-        lastPulse = pulse
-        let dxi = 2.0 / Double(n - 1)
-        let c2 = pow(1.15 / dxi, 2)
-        let subs = 6
-        let sdt = dt / Double(subs)
-        for _ in 0..<subs {
-            for i in 0..<n {
-                let l = hgt[max(0, i - 1)], r = hgt[min(n - 1, i + 1)]
-                acc[i] = c2 * (l + r - 2 * hgt[i]) - 2.2 * vel[i] - 3 * hgt[i]
-            }
-            for i in 0..<n {
-                vel[i] += acc[i] * sdt
-                hgt[i] = max(-0.35, min(0.35, hgt[i] + vel[i] * sdt))
-            }
-        }
-        // drops thrown out of the surface fall back (gravity is always "down" in the liquid's frame)
-        for i in drops.indices {
-            drops[i].vy += 3.2 * dt
-            drops[i].x += drops[i].vx * dt
-            drops[i].y += drops[i].vy * dt
-            drops[i].life -= dt * 0.6
-            if drops[i].vy > 0 && drops[i].y > surfaceY { drops[i].life = 0 }
-            if hypot(drops[i].x, drops[i].y) > 1.15 { drops[i].life = 0 }
-        }
-        drops.removeAll { $0.life <= 0 }
+        let m = 9.0 * max(0.3, hub.inPlane)
+        return (sin(hub.angle) * m, cos(hub.angle) * m)
     }
 
-    /// Interior points of a vessel, to find where the surface sits for a given fill whatever the angle
-    private static func interior(_ key: String, _ unit: Path) -> [CGPoint] {
-        if let p = interiors[key] { return p }
-        var pts: [CGPoint] = []
-        let steps = 34
-        for i in 0..<steps {
-            for j in 0..<steps {
-                let p = CGPoint(x: -1.6 + 3.2 * (Double(i) + 0.5) / Double(steps), y: -1.6 + 3.2 * (Double(j) + 0.5) / Double(steps))
-                if unit.contains(p) { pts.append(p) }
+    private func setUp(_ key: String, _ unit: Path, count: Int) {
+        let f = VesselField.get(key, unit)
+        field = f; self.key = key
+        s = (f.area / NectarOrb.full).squareRoot(); h = 2.2 * s
+        let (gx, gy) = gravity()
+        var pts: [(Double, Double)] = []
+        var row = 0
+        var y = VesselField.lo
+        while y < VesselField.lo + VesselField.span {
+            var x = VesselField.lo + (row % 2 == 1 ? s / 2 : 0)
+            while x < VesselField.lo + VesselField.span {
+                if f.sample(x, y).0 > s * 0.5 { pts.append((x, y)) }
+                x += s
+            }
+            y += s * 0.87; row += 1
+        }
+        pts.sort { $0.0 * gx + $0.1 * gy > $1.0 * gx + $1.1 * gy }
+        let take = pts.prefix(count)
+        px = take.map { $0.0 }; py = take.map { $0.1 }
+        vx = Array(repeating: 0, count: px.count); vy = vx
+        seeds = (0..<px.count).map { _ in Double.random(in: 0..<6.28) }
+    }
+
+    private func adjust(_ target: Int) {
+        guard let f = field else { return }
+        let (gx, gy) = gravity()
+        let gl = max(1e-6, (gx * gx + gy * gy).squareRoot())
+        let ux = gx / gl, uy = gy / gl
+        var k = 0
+        while px.count < target && k < 2 {
+            k += 1
+            var hi = 0, best = Double.greatestFiniteMagnitude
+            for i in px.indices { let p = px[i] * ux + py[i] * uy; if p < best { best = p; hi = i } }
+            var nx = (px.first == nil ? 0 : px[hi]) - ux * s * 0.9 + Double.random(in: -0.5...0.5) * s
+            var ny = (py.first == nil ? 0 : py[hi]) - uy * s * 0.9 + Double.random(in: -0.5...0.5) * s
+            if f.sample(nx, ny).0 < s * 0.4, !px.isEmpty { let r = Int.random(in: 0..<px.count); nx = px[r] + Double.random(in: -0.3...0.3) * s; ny = py[r] + Double.random(in: -0.3...0.3) * s }
+            px.append(nx); py.append(ny); vx.append(0); vy.append(0); seeds.append(Double.random(in: 0..<6.28))
+        }
+        k = 0
+        while px.count > target && px.count > 4 && k < 2 {
+            k += 1
+            var hi = 0, best = Double.greatestFiniteMagnitude
+            for i in px.indices { let p = px[i] * ux + py[i] * uy; if p < best { best = p; hi = i } }
+            px.remove(at: hi); py.remove(at: hi); vx.remove(at: hi); vy.remove(at: hi); seeds.remove(at: hi)
+        }
+    }
+
+    private func buildPairs() {
+        pi.removeAll(keepingCapacity: true); pj.removeAll(keepingCapacity: true)
+        let n = px.count
+        let cs = h, lo = VesselField.lo - 0.3
+        let cells = Int((VesselField.span + 0.6) / cs) + 1
+        var head = [Int](repeating: -1, count: cells * cells)
+        var next = [Int](repeating: -1, count: n)
+        var cx = [Int](repeating: 0, count: n), cy = [Int](repeating: 0, count: n)
+        for i in 0..<n {
+            let a = max(0, min(cells - 1, Int((px[i] - lo) / cs))), b = max(0, min(cells - 1, Int((py[i] - lo) / cs)))
+            cx[i] = a; cy[i] = b
+            next[i] = head[b * cells + a]; head[b * cells + a] = i
+        }
+        let h2 = h * h
+        for i in 0..<n {
+            for db in -1...1 {
+                let b = cy[i] + db
+                if b < 0 || b >= cells { continue }
+                for da in -1...1 {
+                    let a = cx[i] + da
+                    if a < 0 || a >= cells { continue }
+                    var j = head[b * cells + a]
+                    while j >= 0 {
+                        if j > i {
+                            let dx = px[j] - px[i], dy = py[j] - py[i]
+                            if dx * dx + dy * dy < h2 { pi.append(i); pj.append(j) }
+                        }
+                        j = next[j]
+                    }
+                }
             }
         }
-        if pts.isEmpty { pts = [.zero] }
-        interiors[key] = pts
-        return pts
+    }
+
+    private func simulate(_ dt: Double, center: (Double, Double)) {
+        guard let f = field, !px.isEmpty else { return }
+        let n = px.count
+        let (gx, gy) = gravity()
+        let hub = MotionHub.shared
+        let shakeX = -hub.accX * 9 * 1.6, shakeY = -hub.accY * 9 * 1.6
+        let beat = pulse > 0.75 && lastPulse <= 0.75
+        lastPulse = pulse
+        for i in 0..<n {
+            vx[i] += (gx + shakeX) * dt; vy[i] += (gy + shakeY) * dt
+            if beat {
+                let dx = px[i] - center.0, dy = py[i] - center.1
+                let l = max(0.05, (dx * dx + dy * dy).squareRoot())
+                vx[i] += dx / l * 0.55; vy[i] += dy / l * 0.55
+            }
+        }
+        buildPairs()
+        // viscosity: neighbours closing in on each other share their speed
+        for k in pi.indices {
+            let i = pi[k], j = pj[k]
+            let dx = px[j] - px[i], dy = py[j] - py[i]
+            let r = max(1e-9, (dx * dx + dy * dy).squareRoot())
+            let q = 1 - r / h
+            let ux = dx / r, uy = dy / r
+            let u = (vx[i] - vx[j]) * ux + (vy[i] - vy[j]) * uy
+            if u > 0 {
+                let imp = dt * q * (0.15 * u * 20 + 0.6 * u * u)
+                vx[i] -= imp * ux * 0.5; vy[i] -= imp * uy * 0.5
+                vx[j] += imp * ux * 0.5; vy[j] += imp * uy * 0.5
+            }
+        }
+        var ox = px, oy = py
+        for i in 0..<n {
+            let sp = (vx[i] * vx[i] + vy[i] * vy[i]).squareRoot()
+            if sp > 7 { vx[i] *= 7 / sp; vy[i] *= 7 / sp }
+            px[i] += vx[i] * dt; py[i] += vy[i] * dt
+        }
+        // double density relaxation: crowded droplets push apart, sparse ones pull together (surface tension)
+        if rho.count != n { rho = [Double](repeating: 0, count: n); rhoN = rho }
+        for i in 0..<n { rho[i] = 0; rhoN[i] = 0 }
+        var qs = [Double](repeating: 0, count: pi.count)
+        for k in pi.indices {
+            let i = pi[k], j = pj[k]
+            let dx = px[j] - px[i], dy = py[j] - py[i]
+            let r = (dx * dx + dy * dy).squareRoot()
+            let q = max(0, 1 - r / h)
+            qs[k] = q
+            let q2 = q * q, q3 = q2 * q
+            rho[i] += q2; rho[j] += q2; rhoN[i] += q3; rhoN[j] += q3
+        }
+        let kk = 0.08, kn = 0.3, rest = 2.0
+        for k in pi.indices {
+            let q = qs[k]
+            if q <= 0 { continue }
+            let i = pi[k], j = pj[k]
+            let dx = px[j] - px[i], dy = py[j] - py[i]
+            let r = max(1e-9, (dx * dx + dy * dy).squareRoot())
+            let P = kk * ((rho[i] + rho[j]) / 2 - rest), Pn = kn * (rhoN[i] + rhoN[j]) / 2
+            let D = (P * q + Pn * q * q) * s * 0.5
+            let mx = D * dx / r * 0.5, my = D * dy / r * 0.5
+            px[i] -= mx; py[i] -= my; px[j] += mx; py[j] += my
+        }
+        // the glass
+        let rad = s * 0.5
+        for i in 0..<n {
+            let (dd, nx, ny) = f.sample(px[i], py[i])
+            if dd < rad {
+                let push = rad - dd
+                px[i] += nx * push; py[i] += ny * push
+                // a little friction along the wall
+                let tx = px[i] - ox[i], ty = py[i] - oy[i]
+                let tn = tx * nx + ty * ny
+                ox[i] += (tx - tn * nx) * 0.08; oy[i] += (ty - tn * ny) * 0.08
+            }
+            vx[i] = (px[i] - ox[i]) / dt; vy[i] = (py[i] - oy[i]) / dt
+        }
+        _ = ox; _ = oy
+        ox.removeAll(); oy.removeAll()
     }
 
     /// level 0…1; pal = deep, main, light, accent; shape = vessel outline in −1…1 (a sphere when nil); key = cache name of the shape
     func draw(_ ctx: inout GraphicsContext, c: CGPoint, r: CGFloat, level: Double, pal: [SIMD3<Double>], now: Double, glow: Double,
-              shape: Path? = nil, key: String = "sphere") {
+              shape: Path? = nil, key: String = "sphere", clearGlass: Bool = false) {
         let unit = shape ?? Path(ellipseIn: CGRect(x: -1, y: -1, width: 2, height: 2))
         let local = unit.applying(CGAffineTransform(scaleX: r, y: r))
         let outline = local.applying(CGAffineTransform(translationX: c.x, y: c.y))
-        // where the surface sits: the fill is shared out over the vessel's inside, measured along gravity
-        let pts = NectarOrb.interior(key, unit)
-        let ca = cos(ang), sa = sin(ang)
-        var ys = pts.map { -sa * Double($0.x) + ca * Double($0.y) }
-        ys.sort()
-        let lv = max(0.06, min(0.95, level))
-        let idx = max(0, min(ys.count - 1, Int(Double(ys.count) * (1 - lv))))
-        surfaceY = ys[idx]
-        let y0 = surfaceY * Double(r)
-        if splash > 0.05 {
-            let count = Int(splash * 10)
-            for _ in 0..<count {
-                drops.append(Drop(x: Double.random(in: -0.7...0.7), y: surfaceY - 0.02, vx: Double.random(in: -0.6...0.6),
-                                  vy: -Double.random(in: 0.6...1.6) * min(1.2, splash), life: 1, size: Double.random(in: 0.025...0.06)))
-            }
-            splash *= 0.5
-        }
-        ctx.drawLayer { g in
-            g.addFilter(.shadow(color: lcol(pal[1], 0.55 * glow), radius: r * 0.45))
-            g.fill(outline, with: .color(lcol(lmix(pal[0], lBlack, 0.7))))
-        }
-        ctx.fill(outline, with: .radialGradient(Gradient(colors: [lcol(lmix(pal[0], lBlack, 0.45)), lcol(lmix(pal[0], lBlack, 0.88))]),
-                                                center: c, startRadius: 0, endRadius: r * 1.2))
-        var surf: [CGPoint] = []
-        for i in 0..<n {
-            let x = (Double(i) / Double(n - 1) * 2 - 1) * Double(r) * 1.7
-            surf.append(CGPoint(x: x, y: y0 + hgt[i] * Double(r) * 0.6))
-        }
-        var body = Path()
-        body.move(to: CGPoint(x: -r * 1.8, y: r * 1.8))
-        body.addLine(to: CGPoint(x: -r * 1.8, y: surf[0].y))
-        for i in 0..<(n - 1) {
-            body.addQuadCurve(to: CGPoint(x: (surf[i].x + surf[i + 1].x) / 2, y: (surf[i].y + surf[i + 1].y) / 2), control: surf[i])
-        }
-        body.addLine(to: CGPoint(x: r * 1.8, y: surf[n - 1].y))
-        body.addLine(to: CGPoint(x: r * 1.8, y: r * 1.8))
-        body.closeSubpath()
-        var top = Path()
-        for (i, p) in surf.enumerated() { if i == 0 { top.move(to: p) } else { top.addLine(to: p) } }
+        let target = Int((NectarOrb.full * max(0.04, min(0.97, level))).rounded())
+        if key != self.key || field == nil { setUp(key, unit, count: target) }
+        adjust(target)
+        // physics, at a fixed small step whatever the frame rate
+        let dt = min(0.05, max(0.0, now - (lastT ?? now - 1.0 / 60)))
+        lastT = now
+        let subs = max(1, min(4, Int((dt * 120).rounded())))
+        var cxs = 0.0, cys = 0.0
+        for i in px.indices { cxs += px[i]; cys += py[i] }
+        let cen = px.isEmpty ? (0.0, 0.0) : (cxs / Double(px.count), cys / Double(px.count))
+        for _ in 0..<subs { simulate(1.0 / 120, center: cen) }
 
-        ctx.drawLayer { lq in
-            lq.translateBy(x: c.x, y: c.y)
-            lq.clip(to: local)
-            lq.rotate(by: .radians(ang))
-            let depthEnd = CGPoint(x: 0, y: y0 + Double(r) * 1.4)
-            lq.fill(body, with: .radialGradient(Gradient(colors: [lcol(lmix(pal[2], lWhite, 0.35)), lcol(pal[1]), lcol(lmix(pal[0], lBlack, 0.3))]),
-                                                center: CGPoint(x: 0, y: y0 + Double(r) * 0.7), startRadius: 0, endRadius: r * 1.3))
-            lq.fill(body, with: .linearGradient(Gradient(colors: [.white.opacity(0.3), .white.opacity(0), lcol(lBlack, 0.25)]),
-                                                startPoint: CGPoint(x: 0, y: y0 - 2), endPoint: depthEnd))
-            var cs = lq
-            cs.blendMode = .plusLighter
-            let wob = sin(now * 1.3) * 0.08
-            cs.fill(Path(ellipseIn: CGRect(x: -r * (0.45 + wob), y: y0 + Double(r) * 0.55, width: r * (0.9 + wob * 2), height: r * 0.3)),
-                    with: .radialGradient(Gradient(colors: [lcol(lmix(pal[3], lWhite, 0.5), 0.45), lcol(pal[3], 0)]),
-                                          center: CGPoint(x: 0, y: y0 + Double(r) * 0.7), startRadius: 0, endRadius: r * 0.5))
-            for s in specks {
-                let px = s.x * Double(r) * 0.9
-                let py = y0 + 6 + s.y * Double(r) * 1.2
-                let tw = 0.3 + 0.7 * pow(0.5 + 0.5 * sin(now * 1.7 + s.p), 4)
-                let sz = (0.6 + 0.9 * tw) * Double(r) / 60
-                cs.fill(Path(ellipseIn: CGRect(x: px - sz, y: py - sz, width: sz * 2, height: sz * 2)),
-                        with: .color(Color(red: 1, green: 0.86, blue: 0.56).opacity(tw)))
+        let (gx, gy) = gravity()
+        let gl = max(1e-6, (gx * gx + gy * gy).squareRoot())
+        let ux = gx / gl, uy = gy / gl
+        var top = Double.greatestFiniteMagnitude, bottom = -Double.greatestFiniteMagnitude
+        for i in px.indices { let p = px[i] * ux + py[i] * uy; top = min(top, p); bottom = max(bottom, p) }
+        if px.isEmpty { top = 0; bottom = 1 }
+        let pr = CGFloat(s) * r * 0.66
+        let blur = pr * 0.6
+        let pts = px.indices.map { CGPoint(x: c.x + CGFloat(px[$0]) * r, y: c.y + CGFloat(py[$0]) * r) }
+
+        // the empty glass
+        if clearGlass {
+            ctx.fill(outline, with: .linearGradient(Gradient(colors: [.white.opacity(0.55), .white.opacity(0.18), lcol(lmix(pal[2], lWhite, 0.5), 0.35)]),
+                                                    startPoint: CGPoint(x: c.x, y: outline.boundingRect.minY), endPoint: CGPoint(x: c.x, y: outline.boundingRect.maxY)))
+        } else {
+            ctx.drawLayer { g in
+                g.addFilter(.shadow(color: lcol(pal[1], 0.55 * glow), radius: r * 0.45))
+                g.fill(outline, with: .color(lcol(lmix(pal[0], lBlack, 0.7))))
             }
-            lq.stroke(top, with: .color(.white.opacity(0.95)), lineWidth: max(1.2, r / 40))
-            lq.stroke(top.applying(CGAffineTransform(translationX: 0, y: r / 14)), with: .color(.white.opacity(0.22)), lineWidth: r / 10)
-            // drops in flight: little lenses of nectar
-            for d in drops {
-                let p = CGPoint(x: d.x * Double(r), y: d.y * Double(r))
-                let s = d.size * Double(r)
-                lq.fill(Path(ellipseIn: CGRect(x: p.x - s, y: p.y - s, width: s * 2, height: s * 2)),
-                        with: .radialGradient(Gradient(colors: [lcol(lmix(pal[2], lWhite, 0.6)), lcol(pal[1]), lcol(lmix(pal[0], lBlack, 0.2))]),
-                                              center: CGPoint(x: p.x - s * 0.3, y: p.y - s * 0.3), startRadius: 0, endRadius: s))
-                lq.fill(Path(ellipseIn: CGRect(x: p.x - s * 0.5, y: p.y - s * 0.6, width: s * 0.4, height: s * 0.3)), with: .color(.white.opacity(0.85)))
+            ctx.fill(outline, with: .radialGradient(Gradient(colors: [lcol(lmix(pal[0], lBlack, 0.45)), lcol(lmix(pal[0], lBlack, 0.88))]),
+                                                    center: c, startRadius: 0, endRadius: r * 1.2))
+        }
+        // the liquid
+        ctx.drawLayer { lq in
+            lq.clip(to: outline)
+            // a thin line of light along the surface: the same liquid, white, a hair higher
+            lq.drawLayer { rim in
+                rim.opacity = 0.9
+                rim.addFilter(.alphaThreshold(min: 0.5, color: .white))
+                rim.addFilter(.blur(radius: blur))
+                rim.translateBy(x: -ux * max(1.2, r / 55), y: -uy * max(1.2, r / 55))
+                for p in pts { rim.fill(Path(ellipseIn: CGRect(x: p.x - pr, y: p.y - pr, width: pr * 2, height: pr * 2)), with: .color(.white)) }
+            }
+            lq.drawLayer { body in
+                body.drawLayer { m in
+                    m.addFilter(.alphaThreshold(min: 0.5, color: .white))
+                    m.addFilter(.blur(radius: blur))
+                    for p in pts { m.fill(Path(ellipseIn: CGRect(x: p.x - pr, y: p.y - pr, width: pr * 2, height: pr * 2)), with: .color(.white)) }
+                }
+                body.blendMode = .sourceAtop
+                let a = CGPoint(x: c.x + CGFloat(ux * top) * r, y: c.y + CGFloat(uy * top) * r)
+                let b = CGPoint(x: c.x + CGFloat(ux * bottom) * r, y: c.y + CGFloat(uy * bottom) * r)
+                body.fill(Path(outline.boundingRect.insetBy(dx: -4, dy: -4)), with: .linearGradient(Gradient(stops: [
+                    .init(color: lcol(lmix(pal[2], lWhite, 0.45)), location: 0),
+                    .init(color: lcol(lmix(pal[2], pal[1], 0.4)), location: 0.12),
+                    .init(color: lcol(pal[1]), location: 0.45),
+                    .init(color: lcol(lmix(pal[0], lBlack, 0.25)), location: 1)]), startPoint: a, endPoint: b))
+                // light caught deep inside, slowly moving
+                let wob = sin(now * 1.3) * 0.1
+                let cc = CGPoint(x: (a.x + b.x) / 2 + CGFloat(wob) * r * 0.4, y: (a.y + b.y) / 2)
+                body.fill(Path(ellipseIn: CGRect(x: cc.x - r * 0.5, y: cc.y - r * 0.18, width: r, height: r * 0.36)),
+                          with: .radialGradient(Gradient(colors: [lcol(lmix(pal[3], lWhite, 0.5), 0.45), lcol(pal[3], 0)]), center: cc, startRadius: 0, endRadius: r * 0.5))
+                // golden specks carried by the flow: you see the liquid move
+                for i in stride(from: 0, to: pts.count, by: 6) {
+                    let p = pts[i]
+                    let tw = 0.3 + 0.7 * pow(0.5 + 0.5 * sin(now * 1.7 + seeds[i]), 4)
+                    let sz = (0.5 + 0.9 * tw) * max(0.8, r / 70)
+                    body.fill(Path(ellipseIn: CGRect(x: p.x - sz, y: p.y - sz, width: sz * 2, height: sz * 2)),
+                              with: .color(Color(red: 1, green: 0.88, blue: 0.6).opacity(tw)))
+                }
             }
         }
+        if clearGlass { return }
         // the glass: a bright sheen clipped to the vessel, a hard spark of light, a rim lit from behind
         var hl = ctx
         hl.clip(to: outline)
-        hl.fill(Path(ellipseIn: CGRect(x: c.x - r * 0.8, y: c.y - r * 0.85, width: r * 0.7, height: r * 0.3)), with: .color(.white.opacity(0.26)))
+        hl.fill(Path(ellipseIn: CGRect(x: c.x - r * 0.8, y: c.y - r * 0.85, width: r * 0.7, height: r * 0.3)), with: .color(.white.opacity(0.22)))
         hl.stroke(outline.applying(CGAffineTransform(translationX: -r * 0.035, y: -r * 0.035)), with: .color(.white.opacity(0.16)), lineWidth: r / 16)
         ctx.fill(Path(ellipseIn: CGRect(x: c.x + r * 0.3, y: c.y - r * 0.55, width: r * 0.08, height: r * 0.08)), with: .color(.white.opacity(0.85)))
         ctx.stroke(outline, with: .linearGradient(Gradient(colors: [.white.opacity(0.85), .white.opacity(0.05), lcol(lmix(pal[2], lWhite, 0.3), 0.6)]),

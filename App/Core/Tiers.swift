@@ -71,6 +71,30 @@ struct TierScale {
                                limits: [50, 40, 32, 25, 18, 12],
                                note: "Baisse de la FC dans la minute qui suit l'arrêt d'un effort. Sous 12 : faible ; 25 et plus : bonne forme ; 40 à 60 chez les athlètes.")
 
+    // MARK: sleep
+    static let sleepDuration = TierScale(id: "sleep.duration", title: "Durée de sommeil (moyenne 7 nuits)", unit: "h", lowerIsBetter: false,
+                                         limits: [8.5, 8, 7.5, 7, 6.5, 6],
+                                         note: "Les sportifs qui dorment 8 h et plus sprintent plus vite et se blessent moins. Sous 7 h, la récupération et la détente baissent.", digits: 1)
+
+    /// The goal suggested when none is chosen: the next tier above where you are
+    func recommended(for v: Double?) -> Int? {
+        guard let v else { return nil }
+        return max(0, tier(of: v) - 1)
+    }
+
+    /// One sentence on what choosing tier `t` means for you
+    func implication(value v: Double?, tier t: Int) -> String {
+        guard let v else { return "Objectif \(TierScale.names[t]) (\(limitText(t)) \(unit)) : on te situera dès les premières mesures." }
+        let steps = tier(of: v) - t
+        let gapText = gap(v, to: t).map { " Encore \(fmt(abs($0))) \(unit)." } ?? ""
+        switch steps {
+        case ...0: return "Déjà atteint : l'objectif devient de le garder dans la durée."
+        case 1: return "Un palier au-dessus de toi : atteignable en 4 à 8 semaines de régularité." + gapText
+        case 2: return "Deux paliers : ambitieux, compte 2 à 4 mois d'efforts constants." + gapText
+        default: return "Très ambitieux : plusieurs mois, voire un an. Vise d'abord le palier suivant." + gapText
+        }
+    }
+
     static func resp(_ s: BreathSituation) -> TierScale {
         switch s {
         case .rest: return respRest

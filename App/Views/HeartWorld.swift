@@ -226,7 +226,7 @@ struct HourDial: View {
                     }
                     .position(c)
                 }
-                .contentShape(Rectangle())
+                .contentShape(Path(ellipseIn: CGRect(x: c.x - side / 2, y: c.y - side / 2, width: side, height: side)))
                 .gesture(DragGesture(minimumDistance: 0).onChanged { v in
                     let a = atan2(Double(v.location.y - c.y), Double(v.location.x - c.x)) + .pi / 2
                     let aa = a < 0 ? a + .pi * 2 : a
@@ -441,14 +441,15 @@ struct TierSpine: View {
 
     var body: some View {
         let mine = value.map { scale.tier(of: $0) }
-        let goal = goals.goal(scale.id)
+        let chosen = goals.goal(scale.id)
+        let goal = chosen ?? scale.recommended(for: value)
         VStack(spacing: 6) {
             ForEach(0..<TierScale.names.count, id: \.self) { i in
                 let isMine = mine == i
                 let isGoal = goal == i
                 let strength = 1 - Double(i) / 7
                 Button {
-                    goals.set(scale.id, isGoal ? nil : i)
+                    goals.set(scale.id, i)
                 } label: {
                     HStack(spacing: 10) {
                         RoundedRectangle(cornerRadius: 3)
@@ -458,34 +459,49 @@ struct TierSpine: View {
                         Text(TierScale.names[i]).font(.system(size: 14, weight: isMine ? .semibold : .light)).foregroundStyle(.white.opacity(isMine ? 1 : 0.75))
                         Spacer(minLength: 4)
                         if isMine { Text("toi").font(.system(size: 11, weight: .medium)).foregroundStyle(wcol(wmix(tint, wWhite, 0.5))) }
-                        if isGoal { Image(systemName: "star.fill").font(.system(size: 11)).foregroundStyle(Color(red: 1, green: 0.84, blue: 0.5)) }
+                        if isGoal {
+                            Image(systemName: chosen == nil ? "star" : "star.fill").font(.system(size: 11)).foregroundStyle(Color(red: 1, green: 0.84, blue: 0.5))
+                        }
                         Text(scale.limitText(i)).font(.system(size: 11, weight: .light)).foregroundStyle(.white.opacity(0.55)).frame(width: 74, alignment: .trailing)
                     }
                     .padding(.vertical, 3)
                 }
                 .buttonStyle(.plain)
             }
-            footer(mine: mine, goal: goal)
+            footer(goal: goal, auto: chosen == nil)
         }
-        .sensoryFeedback(.selection, trigger: goal)
+        .sensoryFeedback(.selection, trigger: chosen)
     }
 
     @ViewBuilder
-    private func footer(mine: Int?, goal: Int?) -> some View {
-        Group {
-            if let v = value, let m = mine {
-                if m == 0 {
-                    Text("Maxé : tu es au sommet de l'échelle.")
-                } else if let g = goal, g < m, let gap = scale.gap(v, to: g) {
-                    Text("Objectif \(TierScale.names[g]) : encore \(scale.fmt(abs(gap))) \(scale.unit).")
-                } else {
-                    Text("Touche un palier pour en faire ton objectif.")
+    private func footer(goal: Int?, auto: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let g = goal {
+                Text((auto ? "Objectif conseillé : \(TierScale.names[g]). " : "Ton objectif : \(TierScale.names[g]). ") + scale.implication(value: value, tier: g))
+                    .font(.system(size: 12, weight: .light)).foregroundStyle(.white.opacity(0.8))
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    if !auto {
+                        Button("Revenir au conseil") { goals.set(scale.id, nil) }
+                            .font(.system(size: 12)).foregroundStyle(.white.opacity(0.6))
+                    }
+                    Spacer()
+                    NavigationLink { GoalGuideView(scale: scale, value: value, tint: tint) } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "sparkles")
+                            Text("Comment l'atteindre")
+                        }
+                        .font(.system(size: 12, weight: .medium)).foregroundStyle(.white)
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(Capsule().fill(wcol(tint, 0.35)))
+                        .overlay(Capsule().strokeBorder(wcol(wmix(tint, wWhite, 0.4), 0.7), lineWidth: 0.8))
+                    }
+                    .buttonStyle(.plain)
                 }
             } else {
-                Text("Pas encore assez de données pour te situer.")
+                Text("Pas encore assez de données pour te situer.").font(.system(size: 12, weight: .light)).foregroundStyle(.white.opacity(0.7))
             }
         }
-        .font(.system(size: 12, weight: .light)).foregroundStyle(.white.opacity(0.7))
         .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
     }
 }
@@ -548,7 +564,7 @@ struct HeartWorldPage: View {
                     HeartCore(pal: P, level: reading?.level ?? 0.25, grade: NectarGrade.names[NectarGrade.grade(reading?.level ?? 0.25)]).padding(.top, 4)
                     stats(P)
                     WorldTitle(text: "Ton cœur dans la journée", tint: P[1])
-                    HourDial(pal: P).worldCard(P[1])
+                    HourDial(pal: P)
                     WorldTitle(text: "Tes moyennes cardiaques", tint: P[1])
                     averages(P)
                     WorldTitle(text: "Récupération après l'effort", tint: P[1])

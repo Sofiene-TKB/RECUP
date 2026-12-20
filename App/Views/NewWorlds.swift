@@ -118,7 +118,7 @@ struct SleepWorldPage: View {
                     }
                     WorldTitle(text: "Tes phases", tint: P[1])
                     VStack(alignment: .leading, spacing: 12) {
-                        Hypnogram(hypno: n.hypno ?? "", pal: P).frame(height: 120)
+                        Hypnogram(hypno: n.hypno ?? "", start: n.startDate, pal: P)
                         HStack(spacing: 8) {
                             phase("Profond", n.deepMin, P[0])
                             phase("Paradoxal", n.remMin, P[3])
@@ -132,6 +132,10 @@ struct SleepWorldPage: View {
                         worldTile("Respiration", n.resp.map { String(format: "%.1f", $0) } ?? "—", "/min", P[1])
                     }
                 }
+                let recent = engine.nights.filter { $0.found }.suffix(7)
+                let avgH = recent.isEmpty ? nil : recent.map { Double($0.asleepMin) / 60 }.reduce(0, +) / Double(recent.count)
+                WorldTitle(text: "Objectif de sommeil", tint: P[1])
+                TierSpine(scale: .sleepDuration, value: avgH, tint: P[1]).worldCard(P[1])
                 let debt = engine.sleepDebt
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Dette de sommeil").font(.system(size: 17, weight: .light, design: .serif)).foregroundStyle(.white)
@@ -165,33 +169,87 @@ struct SleepWorldPage: View {
     }
 }
 
-/// The night as a line of light that goes down into deep sleep and up into wake
+/// The night as a line of light that goes down into deep sleep and up into wake. Slide a finger along it to read each minute.
 struct Hypnogram: View {
     let hypno: String
+    let start: Date
     let pal: [SIMD3<Double>]
+    @State private var at: CGFloat?
+    @State private var width: CGFloat = 1
+
+    private static func level(_ c: Character) -> Double? { switch c { case "W": return 0; case "R": return 1; case "L": return 2; case "D": return 3; default: return nil } }
+    private static func name(_ c: Character) -> String { switch c { case "W": return "Éveil"; case "R": return "Paradoxal"; case "L": return "Léger"; case "D": return "Profond"; default: return "Non mesuré" } }
+    private func colour(_ c: Character) -> SIMD3<Double> { switch c { case "W": return SIMD3(255, 190, 120); case "R": return pal[3]; case "L": return pal[2]; default: return pal[1] } }
+
     var body: some View {
-        Canvas { ctx, size in
-            let chars = Array(hypno)
-            guard chars.count > 1 else { return }
-            func level(_ c: Character) -> Double? { switch c { case "W": return 0; case "R": return 1; case "L": return 2; case "D": return 3; default: return nil } }
-            func colour(_ c: Character) -> SIMD3<Double> { switch c { case "W": return SIMD3(255, 190, 120); case "R": return pal[3]; case "L": return pal[2]; default: return pal[1] } }
-            for j in 0...3 {
-                let y = size.height * (0.1 + 0.8 * CGFloat(j) / 3)
-                var g = Path(); g.move(to: CGPoint(x: 0, y: y)); g.addLine(to: CGPoint(x: size.width, y: y))
-                ctx.stroke(g, with: .color(.white.opacity(0.06)), lineWidth: 1)
-            }
-            var l = ctx
-            l.addFilter(.shadow(color: xcol(pal[1]), radius: 5))
-            var prev: CGPoint?
-            for (i, c) in chars.enumerated() {
-                guard let lv = level(c) else { prev = nil; continue }
-                let p = CGPoint(x: size.width * CGFloat(i) / CGFloat(chars.count - 1), y: size.height * (0.1 + 0.8 * CGFloat(lv) / 3))
-                if let q = prev {
-                    var seg = Path(); seg.move(to: q); seg.addLine(to: CGPoint(x: p.x, y: q.y)); seg.addLine(to: p)
-                    l.stroke(seg, with: .color(xcol(xmix(colour(c), xWhite, 0.2))), lineWidth: 2)
+        let chars = Array(hypno)
+        VStack(alignment: .leading, spacing: 8) {
+            GeometryReader { geo in
+                let w = geo.size.width
+                let idx: Int? = at.map { chars.isEmpty ? 0 : max(0, min(chars.count - 1, Int($0 / max(1, w) * CGFloat(chars.count - 1)))) }
+                ZStack(alignment: .topLeading) {
+                    Canvas { ctx, size in
+                        guard chars.count > 1 else { return }
+                        for j in 0...3 {
+                            let y = size.height * (0.1 + 0.8 * CGFloat(j) / 3)
+                            var g = Path(); g.move(to: CGPoint(x: 0, y: y)); g.addLine(to: CGPoint(x: size.width, y: y))
+                            ctx.stroke(g, with: .color(.white.opacity(0.06)), lineWidth: 1)
+                        }
+                        var l = ctx
+                        l.addFilter(.shadow(color: xcol(pal[1]), radius: 5))
+                        var prev: CGPoint?
+                        for (i, c) in chars.enumerated() {
+                            guard let lv = Hypnogram.level(c) else { prev = nil; continue }
+                            let p = CGPoint(x: size.width * CGFloat(i) / CGFloat(chars.count - 1), y: size.height * (0.1 + 0.8 * CGFloat(lv) / 3))
+                            if let q = prev {
+                                var seg = Path(); seg.move(to: q); seg.addLine(to: CGPoint(x: p.x, y: q.y)); seg.addLine(to: p)
+                                l.stroke(seg, with: .color(xcol(xmix(colour(c), xWhite, 0.2))), lineWidth: 2)
+                            }
+                            prev = p
+                        }
+                        if let i = idx {
+                            let x = size.width * CGFloat(i) / CGFloat(chars.count - 1)
+                            var line = Path(); line.move(to: CGPoint(x: x, y: 0)); line.addLine(to: CGPoint(x: x, y: size.height))
+                            ctx.stroke(line, with: .color(.white.opacity(0.7)), lineWidth: 1)
+                            if let lv = Hypnogram.level(chars[i]) {
+                                let y = size.height * (0.1 + 0.8 * CGFloat(lv) / 3)
+                                var gl = ctx
+                                gl.addFilter(.shadow(color: xcol(colour(chars[i])), radius: 8))
+                                gl.fill(Path(ellipseIn: CGRect(x: x - 5, y: y - 5, width: 10, height: 10)), with: .color(.white))
+                            }
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(["Éveil", "Paradoxal", "Léger", "Profond"], id: \.self) { t in
+                            Text(t).font(.system(size: 9, weight: .light)).foregroundStyle(.white.opacity(0.35)).frame(height: geo.size.height * 0.8 / 3, alignment: .top)
+                        }
+                    }
+                    .offset(y: geo.size.height * 0.1 - 12)
                 }
-                prev = p
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0).onChanged { v in width = w; at = max(0, min(w, v.location.x)) }.onEnded { _ in withAnimation(.easeOut(duration: 0.4)) { at = nil } })
+                .sensoryFeedback(.selection, trigger: idx.map { Hypnogram.name(chars[$0]) } ?? "")
             }
+            .frame(height: 130)
+            Group {
+                if let a = at, chars.count > 1 {
+                    let i = max(0, min(chars.count - 1, Int(a / max(1, width) * CGFloat(chars.count - 1))))
+                    let t = start.addingTimeInterval(Double(i) * 60)
+                    let c = chars[i]
+                    var j = i; while j > 0 && chars[j - 1] == c { j -= 1 }
+                    var e = i; while e < chars.count - 1 && chars[e + 1] == c { e += 1 }
+                    HStack(spacing: 8) {
+                        Circle().fill(xcol(colour(c))).frame(width: 8, height: 8)
+                        Text("\(Fmt.time(t)) · \(Hypnogram.name(c))").font(.system(size: 14, weight: .medium)).foregroundStyle(.white)
+                        Spacer()
+                        Text("de \(Fmt.time(start.addingTimeInterval(Double(j) * 60))) à \(Fmt.time(start.addingTimeInterval(Double(e + 1) * 60))) · \(e - j + 1) min")
+                            .font(.system(size: 11, weight: .light)).foregroundStyle(.white.opacity(0.7))
+                    }
+                } else {
+                    Text("Glisse le doigt sur la courbe pour lire chaque minute de ta nuit").font(.system(size: 11, weight: .light)).foregroundStyle(.white.opacity(0.55))
+                }
+            }
+            .frame(height: 20)
         }
     }
 }
@@ -267,6 +325,9 @@ struct NutritionWorldPage: View {
     @EnvironmentObject var logs: LogStore
     @State private var scanning = false
     @State private var manual = false
+    @State private var editing: NutriKey?
+    @State private var removed: LogEntry?
+    @ObservedObject private var goalsN = NutritionGoals.shared
     private let th = IrisThemes.theme(.nutrition)
 
     var body: some View {
@@ -299,15 +360,23 @@ struct NutritionWorldPage: View {
                 Button("Saisir à la main") { manual = true }.font(.system(size: 13, weight: .light)).foregroundStyle(.white.opacity(0.75))
                 WorldTitle(text: training ? "Jour d'entraînement" : "Jour de repos", tint: P[1])
                 VStack(spacing: 14) {
-                    macro("Protéines", d.protein, t.protein, "g", P[1])
-                    macro("Glucides", d.carbs, t.carbs, "g", P[2])
-                    macro("Lipides", d.fat, t.fat, "g", P[3])
+                    macro("Protéines", d.protein, t.protein, "g", P[1], .protein)
+                    macro("Glucides", d.carbs, t.carbs, "g", P[2], .carbs)
+                    macro("Lipides", d.fat, t.fat, "g", P[3], .fat)
+                    Text("Cibles calculées pour toi (poids, entraînement du jour). Touche une ligne pour la changer.")
+                        .font(.system(size: 11, weight: .light)).foregroundStyle(.white.opacity(0.55)).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .worldCard(P[1])
                 WorldTitle(text: "Hydratation", tint: P[1])
                 VStack(alignment: .leading, spacing: 12) {
-                    macro("Eau", d.water / 1000, t.water / 1000, "L", SIMD3(90, 190, 255))
+                    macro("Eau", d.water / 1000, t.water / 1000, "L", SIMD3(90, 190, 255), .water)
                     HStack(spacing: 8) {
+                        Button { removeLastWater() } label: {
+                            Image(systemName: "minus").font(.system(size: 14, weight: .medium)).foregroundStyle(.white).frame(width: 44).padding(.vertical, 10)
+                                .background(Capsule().fill(.white.opacity(0.08))).overlay(Capsule().strokeBorder(.white.opacity(0.25)))
+                        }
+                        .buttonStyle(PressableStyle())
+                        .disabled(d.water <= 0)
                         ForEach([250, 330, 500], id: \.self) { ml in
                             Button { logs.add(LogEntry(type: .water, date: Date(), values: ["ml": Double(ml)])) } label: {
                                 Text("+\(ml) ml").font(.system(size: 13, weight: .medium)).foregroundStyle(.white).frame(maxWidth: .infinity).padding(.vertical, 10)
@@ -325,6 +394,8 @@ struct NutritionWorldPage: View {
                     TierSpine(scale: Nutrition.waterScale, value: d.water / max(t.water, 1) * 100, tint: SIMD3(90, 190, 255))
                 }
                 .worldCard(P[0])
+                WorldTitle(text: "Aujourd'hui", tint: P[1])
+                todayList(P)
                 WorldCurve(title: "Calories mangées, 14 jours", values: week, unit: "kcal", tint: P[2]).worldCard(P[2])
             }
             .padding(.horizontal, 18).padding(.bottom, 40)
@@ -332,12 +403,73 @@ struct NutritionWorldPage: View {
         .worldScreen("Nutrition", th)
         .fullScreenCover(isPresented: $scanning) { MealScanView() }
         .sheet(isPresented: $manual) { LogFormView(type: .food) }
+        .sheet(item: $editing) { k in TargetEditor(key: k, training: training, tint: P[1]).presentationDetents([.medium]).presentationBackground(.clear) }
+        .overlay(alignment: .bottom) {
+            if let r = removed {
+                HStack {
+                    Text(r.type == .water ? "\(Int(r.values["ml"] ?? 0)) ml retirés" : "Repas supprimé").font(.system(size: 14)).foregroundStyle(.white)
+                    Spacer()
+                    Button("Annuler") { logs.add(r); withAnimation { removed = nil } }.font(.system(size: 14, weight: .semibold)).foregroundStyle(xcol(xmix(P[2], xWhite, 0.3)))
+                }
+                .padding(.horizontal, 18).padding(.vertical, 14)
+                .background(Capsule().fill(.ultraThinMaterial)).overlay(Capsule().strokeBorder(.white.opacity(0.2)))
+                .padding(.horizontal, 18).padding(.bottom, 12)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .task(id: r.id) { try? await Task.sleep(nanoseconds: 5_000_000_000); withAnimation { if removed?.id == r.id { removed = nil } } }
+            }
+        }
     }
 
-    private func macro(_ name: String, _ v: Double, _ target: Double, _ unit: String, _ c: SIMD3<Double>) -> some View {
+    private func todayEntries() -> [LogEntry] {
+        let key = DayKey.key(Date())
+        return logs.entries.filter { ($0.type == .food || $0.type == .water) && DayKey.key($0.date) == key }.sorted { $0.date > $1.date }
+    }
+
+    private func remove(_ e: LogEntry) {
+        logs.delete(e)
+        withAnimation(.spring(response: 0.35)) { removed = e }
+    }
+
+    private func removeLastWater() {
+        if let last = todayEntries().first(where: { $0.type == .water }) { remove(last) }
+    }
+
+    @ViewBuilder
+    private func todayList(_ P: [SIMD3<Double>]) -> some View {
+        let list = todayEntries()
+        VStack(spacing: 12) {
+            if list.isEmpty {
+                Text("Rien de saisi aujourd'hui.").font(.system(size: 13, weight: .light)).foregroundStyle(.white.opacity(0.65))
+            }
+            ForEach(list) { e in
+                HStack(spacing: 12) {
+                    Image(systemName: e.type == .water ? "drop.fill" : "fork.knife").font(.system(size: 13))
+                        .foregroundStyle(e.type == .water ? Color(red: 0.4, green: 0.75, blue: 1) : xcol(xmix(P[2], xWhite, 0.3))).frame(width: 20)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(e.type == .water ? "Eau" : (e.note.isEmpty ? "Repas" : e.note)).font(.system(size: 14, design: .serif)).foregroundStyle(.white).lineLimit(2)
+                        Text(Fmt.time(e.date) + (e.type == .food ? " · P \(Int(e.values["protein"] ?? 0)) · G \(Int(e.values["carbs"] ?? 0)) · L \(Int(e.values["fat"] ?? 0)) g" : ""))
+                            .font(.system(size: 11, weight: .light)).foregroundStyle(.white.opacity(0.6))
+                    }
+                    Spacer()
+                    Text(e.type == .water ? "\(Int(e.values["ml"] ?? 0)) ml" : "\(Int(e.values["kcal"] ?? 0)) kcal").font(.system(size: 13, weight: .light)).foregroundStyle(.white)
+                    Button { remove(e) } label: {
+                        Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.7))
+                            .frame(width: 28, height: 28).background(Circle().fill(.white.opacity(0.08)))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .worldCard(P[0])
+        .sensoryFeedback(.impact(weight: .light), trigger: removed?.id)
+    }
+
+    private func macro(_ name: String, _ v: Double, _ target: Double, _ unit: String, _ c: SIMD3<Double>, _ key: NutriKey) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(name).font(.system(size: 14, design: .serif)).foregroundStyle(.white)
+                if !goalsN.isAuto(key) { Text("perso").font(.system(size: 9, weight: .medium)).foregroundStyle(xcol(xmix(c, xWhite, 0.5))).padding(.horizontal, 5).padding(.vertical, 2).background(Capsule().fill(xcol(c, 0.25))) }
+                Image(systemName: "slider.horizontal.3").font(.system(size: 10)).foregroundStyle(.white.opacity(0.45))
                 Spacer()
                 Text(unit == "L" ? String(format: "%.1f / %.1f L", v, target) : "\(Int(v)) / \(Int(target)) \(unit)")
                     .font(.system(size: 13, weight: .light)).foregroundStyle(.white.opacity(0.8))
@@ -351,6 +483,8 @@ struct NutritionWorldPage: View {
             }
             .frame(height: 8)
         }
+        .contentShape(Rectangle())
+        .onTapGesture { editing = key }
     }
 }
 
@@ -464,7 +598,11 @@ struct MealScanView: View {
                         Image(uiImage: img).resizable().scaledToFill().frame(height: 240).clipShape(RoundedRectangle(cornerRadius: 24))
                         if let v = volume { Text(String(format: "Volume mesuré par le LiDAR : %.0f cm³", v)).font(.system(size: 12, weight: .light)).foregroundStyle(.white.opacity(0.7)) }
                         if thinking {
-                            ProgressView("Analyse du repas…").tint(.white).foregroundStyle(.white).padding(30)
+                            HStack(spacing: 10) {
+                                ProgressView().tint(.white)
+                                Text("Analyse en cours…").font(.system(size: 14, weight: .light)).foregroundStyle(.white)
+                            }
+                            .padding(24)
                         } else if let e = error {
                             Text(e).font(.system(size: 13, weight: .light)).foregroundStyle(Color(red: 1, green: 0.7, blue: 0.5))
                         } else if !items.isEmpty {
@@ -528,6 +666,7 @@ struct MealScanView: View {
         .onAppear {
             cam.onPhoto = { img, vol in photo = img; volume = vol; analyse(img, vol) }
             cam.configure()
+            Task { await GeminiClient.shared.warmUp() }
         }
         .onDisappear { cam.stop() }
     }
@@ -538,10 +677,10 @@ struct MealScanView: View {
 
     private func analyse(_ img: UIImage, _ vol: Double?) {
         thinking = true; error = nil
-        let side: CGFloat = 1024
+        let side: CGFloat = 768
         let s = min(1, side / max(img.size.width, img.size.height))
         let small = UIGraphicsImageRenderer(size: CGSize(width: img.size.width * s, height: img.size.height * s)).image { _ in img.draw(in: CGRect(origin: .zero, size: CGSize(width: img.size.width * s, height: img.size.height * s))) }
-        guard let jpg = small.jpegData(compressionQuality: 0.82) else { thinking = false; return }
+        guard let jpg = small.jpegData(compressionQuality: 0.7) else { thinking = false; return }
         let volText = vol.map { String(format: "Le capteur LiDAR mesure un volume total d'aliments d'environ %.0f cm³ (au-dessus de l'assiette ou de la table). Sers-toi de ce volume et des densités usuelles des aliments pour estimer les grammes, au lieu de deviner les portions.", $0) } ?? "Pas de mesure de profondeur : estime les portions d'après la taille de l'assiette (environ 26 cm de diamètre)."
         let prompt = """
         Analyse ce repas vu de dessus. \(volText)
@@ -552,7 +691,7 @@ struct MealScanView: View {
         let contents: [[String: Any]] = [["role": "user", "parts": [["inline_data": ["mime_type": "image/jpeg", "data": jpg.base64EncodedString()]], ["text": prompt]]]]
         Task {
             do {
-                let c = try await GeminiClient.shared.generate(system: "Tu es un nutritionniste précis. Tu réponds en JSON strict.", contents: contents, temperature: 0.2)
+                let c = try await GeminiClient.shared.generateFast(system: "Tu es un nutritionniste précis. Tu réponds en JSON strict.", contents: contents)
                 let text = ((c["parts"] as? [[String: Any]]) ?? []).compactMap { $0["text"] as? String }.joined()
                 let clean = text.replacingOccurrences(of: "```json", with: "").replacingOccurrences(of: "```", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
                 guard let start = clean.firstIndex(of: "{"), let end = clean.lastIndex(of: "}"),

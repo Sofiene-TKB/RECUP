@@ -56,10 +56,10 @@ final class GeminiClient {
         set { UserDefaults.standard.set(newValue, forKey: "geminiModel") }
     }
 
-    private func request(_ path: String, body: [String: Any]?) async throws -> [String: Any] {
+    private func request(_ path: String, body: [String: Any]?, timeout: Double = 180) async throws -> [String: Any] {
         guard let key = apiKey, !key.isEmpty else { throw GeminiError.noKey }
         var req = URLRequest(url: URL(string: base + path)!)
-        req.timeoutInterval = 180
+        req.timeoutInterval = timeout
         req.setValue(key, forHTTPHeaderField: "x-goog-api-key")
         if let body = body {
             req.httpMethod = "POST"
@@ -149,6 +149,44 @@ final class GeminiClient {
         }
         if let ge = lastError as? GeminiError, case .http(404, _) = ge { model = "" }
         throw lastError
+    }
+
+    /// Fast path for quick answers (meal photo, programs): smallest thinking, JSON out, short timeout, no long waits
+    func generateFast(system: String, contents: [[String: Any]], json: Bool = true) async throws -> [String: Any] {
+        if model.isEmpty || fallbacks.isEmpty { _ = try await pickModel() }
+        let list = [model] + fallbacks.filter { $0 != model }
+        var lastError: Error = GeminiError.empty
+        for m in list.prefix(3) {
+            let lower = m.lowercased()
+            var cfg: [String: Any] = ["temperature": 0.2]
+            if json { cfg["responseMimeType"] = "application/json" }
+            if lower.contains("2.5") { cfg["thinkingConfig"] = ["thinkingBudget": 0] }
+            else if lower.contains("gemini-3") { cfg["thinkingConfig"] = ["thinkingLevel": lower.contains("pro") ? "low" : "minimal"] }
+            for withThinking in [true, false] {
+                var c = cfg
+                if !withThinking { c.removeValue(forKey: "thinkingConfig") }
+                let body: [String: Any] = ["systemInstruction": ["parts": [["text": system]]], "contents": contents, "generationConfig": c]
+                do {
+                    let json = try await request("\(m):generateContent", body: body, timeout: 30)
+                    guard let cands = json["candidates"] as? [[String: Any]], let content = cands.first?["content"] as? [String: Any] else { throw GeminiError.empty }
+                    return content
+                } catch GeminiError.http(let code, let msg) {
+                    lastError = GeminiError.http(code, msg)
+                    if code == 400 && withThinking && c["thinkingConfig"] != nil { continue }   // this model refuses the setting: try without
+                    break
+                } catch {
+                    lastError = error
+                    break
+                }
+            }
+        }
+        throw lastError
+    }
+
+    /// Opens the connection and picks the model ahead of time, so the first real call is quick
+    func warmUp() async {
+        if model.isEmpty || fallbacks.isEmpty { _ = try? await pickModel() }
+        else { _ = try? await request("models?pageSize=1", body: nil, timeout: 10) }
     }
 
     static func text(of content: [String: Any]) -> String {

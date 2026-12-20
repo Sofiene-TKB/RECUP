@@ -151,16 +151,6 @@ struct NervesWorldPage: View {
                 HRVMeasureCard()
                 StressDayCard()
                 OrthostaticCard()
-                NavigationLink { RecoveryPage() } label: {
-                    HStack {
-                        Image(systemName: "drop").foregroundStyle(.white.opacity(0.85))
-                        Text("Récupération et bilan du jour").font(.system(size: 15, design: .serif)).foregroundStyle(.white)
-                        Spacer()
-                        Image(systemName: "chevron.right").font(.system(size: 12)).foregroundStyle(.white.opacity(0.5))
-                    }
-                    .worldCard(P[0])
-                }
-                .buttonStyle(.plain)
             }
             .padding(.horizontal, 18).padding(.bottom, 40)
             .id(tick)
