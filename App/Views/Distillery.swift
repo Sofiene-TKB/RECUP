@@ -45,10 +45,11 @@ struct DistillLayout {
         cond = CGRect(x: w * 0.7 - 22 * k + far.x, y: h * 0.2 + far.y, width: 44 * k, height: h * 0.15)
         recv = CGPoint(x: w * 0.62 + far.x * 1.5, y: h * 0.505 + far.y * 1.5); recvR = 66 * k
         flaskR = 31 * k
-        let cx = w / 2 + near.x, cy = h * 0.6 + near.y
+        let cx = size.width / 2 + near.x, cy = size.height * 0.6 + near.y
+        let ww = size.width, hh = size.height
         flasks = (0..<7).map { i in
             let a = (162.0 - Double(i) * 24.0) * .pi / 180
-            return CGPoint(x: cx + CGFloat(cos(a)) * w * 0.41, y: cy + CGFloat(sin(a)) * h * 0.19)
+            return CGPoint(x: cx + CGFloat(cos(a)) * ww * 0.41, y: cy + CGFloat(sin(a)) * hh * 0.19)
         }
         table = CGRect(x: -w * 0.16 + near.x, y: h * 0.4 + near.y, width: w * 1.32, height: h * 0.56)
     }
