@@ -390,7 +390,7 @@ struct IrisHome: View {
             .navigationDestination(for: IrisRoute.self) { r in
                 switch r {
                 case .theme(let k): ThemePage(kind: k)
-                case .distillery: AtelierHub()
+                case .distillery: DistilleryPage()
                 case .themes: ThemesIndex()
                 case .program(let id): ProgramDetailView(id: id)
                 }
@@ -772,7 +772,8 @@ struct ThemesIndex: View {
                     NavigationLink { ThemePage(kind: th.kind) } label: { row(th.name, theme: th, icon: nil) }.buttonStyle(.plain)
                 }
                 Rectangle().fill(.white.opacity(0.12)).frame(height: 1).padding(.vertical, 8)
-                NavigationLink { AtelierHub() } label: { row("Distillerie et atelier", theme: nil, icon: "flask") }.buttonStyle(.plain)
+                NavigationLink { DistilleryPage() } label: { row("Distillerie", theme: nil, icon: "flame") }.buttonStyle(.plain)
+                NavigationLink { AtelierHub() } label: { row("Atelier", theme: nil, icon: "flask") }.buttonStyle(.plain)
                 NavigationLink { ProgramsPage() } label: { row("Mes programmes", theme: nil, icon: "list.star") }.buttonStyle(.plain)
                 NavigationLink { ObservatoryView() } label: { row("Observatoire du temps", theme: nil, icon: "clock.arrow.circlepath") }.buttonStyle(.plain)
                 Button { showStart = true } label: { row("Démarrer une séance", theme: nil, icon: "play.fill") }.buttonStyle(.plain)

@@ -38,10 +38,14 @@ struct VesselHero: View {
                 }
                 orb.draw(&ctx, c: c, r: r, level: level, pal: P, now: t, glow: 0.7 + 0.3 * p, shape: NectarVessel.shape(kind), key: NectarVessel.key(kind))
                 if kind == .effort {
+                    let tf = CGAffineTransform(scaleX: r, y: r).concatenating(CGAffineTransform(translationX: c.x, y: c.y))
                     var f = ctx
+                    f.clip(to: NectarVessel.muscle.applying(tf))
                     f.blendMode = .plusLighter
-                    f.stroke(NectarVessel.fibres.applying(CGAffineTransform(scaleX: r, y: r).concatenating(CGAffineTransform(translationX: c.x, y: c.y))),
-                             with: .color(xcol(xmix(P[2], xWhite, 0.4), 0.25)), lineWidth: 0.8)
+                    f.stroke(NectarVessel.fibres.applying(tf), with: .color(xcol(xmix(P[2], xWhite, 0.5), 0.32)), lineWidth: 0.7)
+                    var e = ctx
+                    e.clip(to: NectarVessel.muscle.applying(tf))
+                    e.stroke(NectarVessel.fibres.applying(tf), with: .color(.black.opacity(0.18)), lineWidth: 0.4)
                 }
             }
         }
@@ -132,10 +136,10 @@ struct SleepWorldPage: View {
                         worldTile("Respiration", n.resp.map { String(format: "%.1f", $0) } ?? "—", "/min", P[1])
                     }
                 }
-                let recent = engine.nights.filter { $0.found }.suffix(7)
-                let avgH = recent.isEmpty ? nil : recent.map { Double($0.asleepMin) / 60 }.reduce(0, +) / Double(recent.count)
+                let scores = engine.nights.filter { $0.found }.suffix(7).compactMap { $0.sleepScore }
+                let avgS = scores.isEmpty ? nil : Double(scores.reduce(0, +)) / Double(scores.count)
                 WorldTitle(text: "Objectif de sommeil", tint: P[1])
-                TierSpine(scale: .sleepDuration, value: avgH, tint: P[1]).worldCard(P[1])
+                TierSpine(scale: .sleepScore, value: avgS, tint: P[1]).worldCard(P[1])
                 let debt = engine.sleepDebt
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Dette de sommeil").font(.system(size: 17, weight: .light, design: .serif)).foregroundStyle(.white)

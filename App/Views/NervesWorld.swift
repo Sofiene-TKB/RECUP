@@ -136,6 +136,18 @@ struct NervesWorldPage: View {
                     .buttonStyle(PressableStyle())
                 }
                 .worldCard(P[1])
+                let ratio = AutonomicRatio.week(engine.loads)
+                WorldTitle(text: "Objectif d'équilibre", tint: P[1])
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(ratio.map { String(format: "%.2f", $0.ratio) } ?? "—").font(.system(size: 40, weight: .thin, design: .serif)).foregroundStyle(.white)
+                        Text("sympathique / parasympathique").font(.system(size: 12, weight: .light)).foregroundStyle(.white.opacity(0.7))
+                    }
+                    Text(ratio.map { "Sur 7 jours : \($0.calm) h calmes, \($0.tense) h en tension, mesurées au repos." } ?? "Garde la ceinture la journée et la nuit pour calculer ton équilibre.")
+                        .font(.system(size: 12, weight: .light)).foregroundStyle(.white.opacity(0.7))
+                    TierSpine(scale: .autonomic, value: ratio?.ratio, tint: P[1])
+                }
+                .worldCard(P[1])
                 WorldTitle(text: "Ta VFC", tint: P[1])
                 HStack(spacing: 10) {
                     tile("Nuit", engine.lastNight?.rmssd.map { "\(Int($0.rounded()))" } ?? "—", "ms", P)
@@ -277,7 +289,7 @@ struct BreathExerciseView: View {
                         let rr = r * (1.05 + k * 0.9)
                         ctx.stroke(Path(ellipseIn: CGRect(x: c.x - rr, y: c.y - rr, width: rr * 2, height: rr * 2)), with: .color(ncol(calm[2], 0.2 * (1 - k))), lineWidth: 1)
                     }
-                    orb.draw(&ctx, c: c, r: r, level: guide, pal: calm, now: t, glow: 0.4 + 0.6 * clarity, shape: NectarVessel.lungs, key: NectarVessel.key(.breath))
+                    orb.draw(&ctx, c: c, r: r * (0.9 + 0.18 * guide), level: 0.55, pal: calm, now: t, glow: 0.4 + 0.6 * clarity, shape: NectarVessel.lungs, key: NectarVessel.key(.breath))
                 }
                 .frame(height: 300)
                 .onChange(of: inPh) { _, v in if practicing { soft.impactOccurred(intensity: v ? 0.9 : 0.45) } }
@@ -444,4 +456,20 @@ struct HRWave: View {
 
 private extension Array where Element == Double {
     var average: Double? { isEmpty ? nil : reduce(0, +) / Double(count) }
+}
+
+
+/// Hours at rest in tension (Baevsky index above 150) against calm hours, over the last days
+enum AutonomicRatio {
+    static func week(_ loads: [DayLoad], days: Int = 7) -> (ratio: Double, calm: Int, tense: Int)? {
+        let since = DayKey.key(Date().addingTimeInterval(-Double(days) * 86400))
+        var calm = 0, tense = 0
+        for l in loads where l.key >= since {
+            for v in l.stressHourly ?? [] where v >= 0 {
+                if v > 150 { tense += 1 } else { calm += 1 }
+            }
+        }
+        guard calm + tense >= 6 else { return nil }
+        return (Double(tense) / Double(max(calm, 1)), calm, tense)
+    }
 }

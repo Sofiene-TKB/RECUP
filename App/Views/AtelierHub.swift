@@ -16,7 +16,7 @@ struct AtelierHub: View {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                     station("Grimoire", "Le Coach IA et ses recettes", "book.closed") { CoachView().themed(.coach).navigationTitle("Grimoire") }
                     station("Coupe de mélange", "Le lien entre deux nectars", "wineglass") { MixingCup() }
-                    station("Chaudron", "Simule ton élixir de demain", "flame") { Cauldron() }
+                    station("Chaudron", "Simule ton nectar de demain", "flame") { Cauldron() }
                     station("Recettes", "Tes cibles et paliers", "scope") { RecipesView() }
                 }
                 LuxHeader(title: "L'établi")
@@ -212,7 +212,7 @@ struct MixingCup: View {
     }
 }
 
-// MARK: - The cauldron: simulate tomorrow's élixir
+// MARK: - The cauldron: simulate tomorrow's nectar
 
 struct Cauldron: View {
     @EnvironmentObject var engine: AnalysisEngine
@@ -227,13 +227,13 @@ struct Cauldron: View {
                 ZStack {
                     LabApparatus(kind: .recovery, level: level).frame(height: 200)
                 }
-                Text(f.map { "Élixir prévu demain : \(Int($0.value.rounded())) ± \(Int($0.band.rounded()))" } ?? "Il faut 5 jours de données pour prévoir demain")
+                Text(f.map { "Nectar prévu demain : \(Int($0.value.rounded())) ± \(Int($0.band.rounded()))" } ?? "Il faut 5 jours de données pour prévoir demain")
                     .font(.system(size: 20, weight: .thin)).foregroundStyle(Theme.platinum)
                     .contentTransition(.numericText())
                 Text(f.map { NectarGrade.names[NectarGrade.grade($0.value / 100)] } ?? "")
                     .font(.system(size: 14, weight: .light)).foregroundStyle(Theme.goldLight)
                 RotaryKnob(value: $sleep, range: 4...11, step: 0.25, label: "Ingrédient : sommeil cette nuit", unit: "h", digits: 2, size: 140, degreesPerStep: 8)
-                Text("Besoin estimé cette nuit : \(Fmt.hours(need)). Tourne la molette pour voir comment ta nuit colore l'élixir de demain.")
+                Text("Besoin estimé cette nuit : \(Fmt.hours(need)). Tourne la molette pour voir comment ta nuit colore le nectar de demain.")
                     .font(.system(size: 12, weight: .light)).foregroundStyle(Theme.chrome).multilineTextAlignment(.center)
             }
             .padding()

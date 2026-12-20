@@ -62,7 +62,7 @@ enum Theme {
 
 /// Matte obsidian with a soft vignette and an almost invisible grain
 struct ObsidianBackground: View {
-    var body: some View { CelestialBackground(kind: .recovery, showBody: false).ignoresSafeArea() }
+    var body: some View { DepthBackdrop(theme: IrisThemes.nectar, focus: 160) }
 }
 
 struct SeededRandom {
@@ -156,13 +156,13 @@ struct TintCard: ViewModifier {
 struct SmokedGlass: View {
     var radius: CGFloat = 22
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        // no live blur and a single shadow: cheap to scroll, same look on the dark sky
-        shape.fill(LinearGradient(colors: [Color(white: 0.12).opacity(0.88), Color(white: 0.05).opacity(0.9)],
-                                  startPoint: .top, endPoint: .bottom))
-            .overlay(shape.stroke(LinearGradient(colors: [Color.white.opacity(0.24), Color.white.opacity(0.04), Color.black.opacity(0.5)],
-                                                 startPoint: .top, endPoint: .bottom), lineWidth: 0.8))
-            .shadow(color: .black.opacity(0.5), radius: 12, x: 0, y: 8)
+        // the glass of the iris worlds: deep black, a rim lit from the top left, a faint nacre glow
+        let shape = RoundedRectangle(cornerRadius: max(radius, 24), style: .continuous)
+        shape.fill(LinearGradient(colors: [Color.white.opacity(0.07), Color.black.opacity(0.55)], startPoint: .top, endPoint: .bottom))
+            .overlay(shape.fill(Color.black.opacity(0.35)))
+            .overlay(shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(0.5), Color(red: 0.84, green: 0.6, blue: 0.9).opacity(0.08), Color(red: 0.55, green: 0.8, blue: 1).opacity(0.35)],
+                                                       startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
+            .shadow(color: Color(red: 0.84, green: 0.6, blue: 0.9).opacity(0.18), radius: 16, x: 0, y: 6)
     }
 }
 
@@ -183,6 +183,8 @@ extension View {
     func luxScreen() -> some View {
         self.scrollContentBackground(.hidden)
             .background(ObsidianBackground())
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .preferredColorScheme(.dark)
     }
 
     /// Engraved label: small capitals, wide tracking, cut into the metal

@@ -40,7 +40,7 @@ struct ChatView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 12) {
-                        if !GeminiClient.shared.hasKey {
+                        if !GeminiClient.shared.anyKey {
                             keyCard
                         }
                         if chat.messages.isEmpty {
@@ -87,7 +87,7 @@ struct ChatView: View {
                                     .background(RecessedWell(shape: Capsule()))
                             }
                             .buttonStyle(PressableStyle())
-                            .disabled(chat.thinking || !GeminiClient.shared.hasKey)
+                            .disabled(chat.thinking || !GeminiClient.shared.anyKey)
                         }
                     }
                     .padding(.horizontal)
@@ -165,6 +165,8 @@ struct GeminiKeyView: View {
     @State private var key = ""
     @State private var status = ""
     @State private var testing = false
+    @State private var groqKey = ""
+    @State private var groqStatus = ""
 
     var body: some View {
         NavigationStack {
@@ -192,6 +194,20 @@ struct GeminiKeyView: View {
                 } header: { Text("Ta clé") } footer: {
                     Text("La clé reste dans le trousseau sécurisé de ton iPhone. Tes questions et un résumé de tes données sont envoyés à Google pour générer les réponses. En Europe, Google applique à l'offre gratuite les règles de l'offre payante : ces données ne servent pas à améliorer ses produits. Les conditions de Google demandent d'avoir 18 ans ou plus.")
                 }
+                Section {
+                    Text("Groq fait tourner l'IA sur des puces spéciales : les réponses arrivent en une à deux secondes. Gratuit, sans carte bancaire.\n1. Ouvre **console.groq.com** et crée un compte.\n2. Va dans **API Keys** puis **Create API Key**.\n3. Colle la clé ci-dessous. Elle devient prioritaire ; Gemini reste en secours.")
+                        .font(.subheadline)
+                    Link("Ouvrir la console Groq", destination: URL(string: "https://console.groq.com/keys")!)
+                    SecureField("Colle ta clé Groq ici", text: $groqKey)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Button(testing ? "Vérification…" : "Enregistrer et tester Groq") { saveGroq() }
+                        .disabled(groqKey.trimmingCharacters(in: .whitespaces).isEmpty || testing)
+                    if !groqStatus.isEmpty { Text(groqStatus).font(.footnote) }
+                    if GroqClient.shared.hasKey {
+                        Text("Modèles : " + GroqClient.shared.modelsText).font(.footnote.monospaced())
+                        Button("Supprimer la clé Groq", role: .destructive) { Keychain.set(nil, for: "groq"); groqStatus = "Clé Groq supprimée." }
+                    }
+                } header: { Text("IA ultra-rapide (recommandé)") }
                 if !GeminiClient.shared.model.isEmpty {
                     Section("Modèle utilisé") {
                         Text(GeminiClient.shared.model.replacingOccurrences(of: "models/", with: "")).font(.footnote.monospaced())
@@ -202,6 +218,23 @@ struct GeminiKeyView: View {
             .navigationTitle("Coach IA")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() }.bold() } }
+        }
+    }
+
+    private func saveGroq() {
+        Keychain.set(groqKey.trimmingCharacters(in: .whitespacesAndNewlines), for: "groq")
+        testing = true
+        groqStatus = ""
+        Task { @MainActor in
+            do {
+                let m = try await GroqClient.shared.pickModels()
+                groqStatus = "✅ Connecté (\(m))."
+                groqKey = ""
+            } catch {
+                groqStatus = "❌ " + error.localizedDescription
+                Keychain.set(nil, for: "groq")
+            }
+            testing = false
         }
     }
 
@@ -281,7 +314,7 @@ struct RecapsView: View {
                 }
                 .tintCard(Theme.speed)
 
-                Text(GeminiClient.shared.hasKey ? "Récaps rédigés par Gemini." : recaps.aiStatus)
+                Text(GeminiClient.shared.anyKey ? "Récaps rédigés par Gemini." : recaps.aiStatus)
                     .font(.caption).foregroundStyle(.secondary)
             }
             .padding()

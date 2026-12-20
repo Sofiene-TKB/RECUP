@@ -3,7 +3,7 @@ import SwiftUI
 /// A ladder of seven tiers, from "Faible" on the left to "Élite" on the right.
 /// The tiers you have reached light up; slide your finger along it to choose your goal tier
 /// (a click at each tier); it is kept when you lift your finger.
-struct TierLadder: View {
+struct TierLadderOld: View {
     let scale: TierScale
     let value: Double?
     @ObservedObject private var goals = TierGoals.shared
@@ -163,5 +163,24 @@ struct HeartAveragesSection: View {
             TierLadder(scale: .heart(situation), value: store.heartAverage(situation, days: days))
                 .id(situation)
         }
+    }
+}
+
+
+/// Every ladder of the app now uses the bands of light, with the advised goal and the "how to reach it" page
+struct TierLadder: View {
+    let scale: TierScale
+    let value: Double?
+    var body: some View {
+        let tint = IrisThemes.theme(GoalGuides.theme(scale.id)).pal[1]
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(scale.title).font(.system(size: 15, design: .serif)).foregroundStyle(.white)
+                Spacer()
+                Text(value.map { "\(scale.fmt($0)) \(scale.unit)" } ?? "—").font(.system(size: 18, weight: .light)).foregroundStyle(.white)
+            }
+            TierSpine(scale: scale, value: value, tint: tint)
+        }
+        .worldCard(tint)
     }
 }

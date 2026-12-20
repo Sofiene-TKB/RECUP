@@ -12,6 +12,7 @@ enum GoalGuides {
         if id.hasPrefix("hr") { return .heart }
         if id.hasPrefix("nutri") { return .nutrition }
         if id.hasPrefix("sleep") { return .sleep }
+        if id.hasPrefix("nerves") { return .recovery }
         return .performance
     }
 
@@ -55,12 +56,19 @@ enum GoalGuides {
                     ("Une gourde visible", "Bois par petites gorgées toute la journée, sans attendre la soif."),
                     ("Avant, pendant, après l'effort", "500 ml dans les 2 h avant, puis environ 150 à 250 ml toutes les 15 à 20 min pendant l'effort."),
                     ("Regarde ta couleur d'urine", "Jaune pâle : bien hydraté. Foncé : bois plus.")]
-        case "sleep.duration":
+        case "sleep.duration", "sleep.score":
             return [("Heure de coucher fixe", "Même heure chaque soir, week-end compris, à 30 min près. Le corps apprend à s'endormir vite."),
                     ("Écrans coupés 45 min avant", "La lumière et les notifications retardent l'endormissement. Lumière tamisée le soir."),
                     ("Lumière du jour le matin", "10 minutes dehors au réveil recalent ton horloge pour t'endormir plus tôt le soir."),
                     ("Caféine avant 14 h", "Elle reste active 6 à 8 h dans le corps."),
                     ("Sieste courte si besoin", "20 minutes avant 16 h, jamais plus tard.")]
+        case "nerves.ratio":
+            return [("Respiration lente, deux fois par jour", "5 minutes à 6 respirations par minute (4 s / 6 s), par exemple au réveil et en fin d'après-midi. C'est l'outil le plus direct pour activer le nerf vague."),
+                    ("Des pauses vraiment calmes", "Toutes les 90 minutes, 2 minutes sans écran, épaules relâchées, expiration longue. Les heures de tension se coupent en morceaux."),
+                    ("Nuit complète", "La nuit est le grand moment parasympathique : 8 h, chambre fraîche, pas d'alcool."),
+                    ("Endurance douce", "La zone 2 régulière augmente le tonus vagal au repos en quelques semaines."),
+                    ("Froid sur le visage", "Un visage plongé 30 s dans l'eau froide déclenche le réflexe de plongée et fait basculer en parasympathique (à éviter en cas de souci cardiaque)."),
+                    ("Limite les excitants", "Caféine après 14 h, nicotine et stress chronique gardent le sympathique allumé.")]
         default:
             return [("Régularité", "Les progrès viennent de petites actions répétées chaque jour plutôt que d'un gros effort ponctuel."),
                     ("Mesure souvent", "Plus il y a de mesures, plus l'app te situe précisément."),

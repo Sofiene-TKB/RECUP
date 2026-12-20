@@ -8,7 +8,7 @@ enum HiveRoute: Hashable {
 }
 
 /// Home: the golden hive. Your body produces nectars; the hive stores today's.
-/// The royal cell holds the élixir of the day (your charge); the six cells around hold each nectar,
+/// The royal cell holds the nectar of the day (your charge); the six cells around hold each nectar,
 /// filled to today's level, sealed with golden wax when its goal is reached.
 struct HiveHome: View {
     @EnvironmentObject var engine: AnalysisEngine
@@ -88,9 +88,9 @@ struct HiveHome: View {
     private var verdict: some View {
         let read = engine.dayRead
         return VStack(spacing: 4) {
-            Text(engine.todayCharge?.score == nil ? "Élixir en préparation" : read.level)
+            Text(engine.todayCharge?.score == nil ? "Nectar en préparation" : read.level)
                 .font(.system(size: 26, weight: .thin)).foregroundStyle(Theme.platinum)
-            Text(engine.todayCharge?.score == nil ? "Porte la ceinture une nuit pour distiller ton premier élixir." : read.message)
+            Text(engine.todayCharge?.score == nil ? "Porte la ceinture une nuit pour distiller ton premier nectar." : read.message)
                 .font(.system(size: 13, weight: .light)).foregroundStyle(Theme.chrome.opacity(0.85))
                 .multilineTextAlignment(.center).lineLimit(3)
         }

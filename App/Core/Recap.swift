@@ -113,7 +113,7 @@ final class RecapEngine: ObservableObject {
         generating.insert(p)
         let key = p.key()
         let useAI = aiAvailable
-        let useGemini = GeminiClient.shared.hasKey
+        let useGemini = GeminiClient.shared.anyKey
         Task { @MainActor in
             var text = RecapFacts.fallbackText(p, facts: facts)
             var byAI = false

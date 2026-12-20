@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The armillary sphere: travel through time. Choose the scale (day, week, month, year),
-/// turn the ring to go back step by step; the élixir of that period floats in the centre
+/// turn the ring to go back step by step; the nectar of that period floats in the centre
 /// and each nectar shows its average.
 struct ObservatoryView: View {
     @EnvironmentObject var engine: AnalysisEngine
@@ -64,7 +64,7 @@ struct ObservatoryView: View {
                 ArmillarySphere(level: (elixir ?? 0) / 100, angle: back * 18)
                     .frame(height: 260)
                 Text(periodTitle).font(.system(size: 15, weight: .light)).foregroundStyle(Theme.chrome)
-                Text(elixir.map { "Élixir moyen : \(Int($0.rounded())) · \(NectarGrade.names[NectarGrade.grade($0 / 100)])" } ?? "Pas d'élixir mesuré sur cette période")
+                Text(elixir.map { "Nectar moyen : \(Int($0.rounded())) · \(NectarGrade.names[NectarGrade.grade($0 / 100)])" } ?? "Pas de nectar mesuré sur cette période")
                     .font(.system(size: 20, weight: .thin)).foregroundStyle(Theme.platinum)
                 RotaryKnob(value: $back, range: 0...52, step: 1, label: "Remonter le temps", unit: scale.title.lowercased(), size: 104)
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
@@ -106,14 +106,14 @@ struct ObservatoryView: View {
     }
 }
 
-/// Brass rings around a floating globe of élixir; the rings turn as you travel in time
+/// Brass rings around a floating globe of nectar; the rings turn as you travel in time
 struct ArmillarySphere: View {
     let level: Double
     let angle: Double
 
     var body: some View {
         ZStack {
-            // the élixir globe
+            // the nectar globe
             let mid = CelestialArt.color(ThemeKind.recovery.palette.mid)
             let hot = CelestialArt.color(ThemeKind.recovery.palette.hot)
             Circle()

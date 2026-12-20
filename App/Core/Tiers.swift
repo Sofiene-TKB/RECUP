@@ -76,6 +76,15 @@ struct TierScale {
                                          limits: [8.5, 8, 7.5, 7, 6.5, 6],
                                          note: "Les sportifs qui dorment 8 h et plus sprintent plus vite et se blessent moins. Sous 7 h, la récupération et la détente baissent.", digits: 1)
 
+    static let sleepScore = TierScale(id: "sleep.score", title: "Score de sommeil (moyenne 7 nuits)", unit: "/100", lowerIsBetter: false,
+                                      limits: [90, 85, 80, 75, 70, 60],
+                                      note: "Le score réunit durée, sommeil profond et paradoxal, réveils et régularité. Il dit mieux que la durée seule si la nuit a vraiment récupéré.")
+
+    /// Sympathetic / parasympathetic balance of the day: hours in tension divided by calm hours, measured at rest by the belt
+    static let autonomic = TierScale(id: "nerves.ratio", title: "Rapport sympathique / parasympathique", unit: "", lowerIsBetter: true,
+                                     limits: [0.5, 0.7, 1.0, 1.3, 1.7, 2.2],
+                                     note: "Repère scientifique : au repos, le rapport LF/HF (sympathique sur parasympathique) se situe habituellement entre 1,5 et 2 ; plus il est bas, plus le frein parasympathique domine. Sur 24 h, la nuit et les moments calmes doivent l'emporter : sous 1, ton corps passe plus de temps à récupérer qu'en tension. Ici le rapport compte les heures au repos où la ceinture mesure de la tension (indice de Baevsky au-dessus de 150) par rapport aux heures calmes.", digits: 2)
+
     /// The goal suggested when none is chosen: the next tier above where you are
     func recommended(for v: Double?) -> Int? {
         guard let v else { return nil }
@@ -86,7 +95,7 @@ struct TierScale {
     func implication(value v: Double?, tier t: Int) -> String {
         guard let v else { return "Objectif \(TierScale.names[t]) (\(limitText(t)) \(unit)) : on te situera dès les premières mesures." }
         let steps = tier(of: v) - t
-        let gapText = gap(v, to: t).map { " Encore \(fmt(abs($0))) \(unit)." } ?? ""
+        let gapText = gap(v, to: t).map { " Encore " + (unit.isEmpty ? fmt(abs($0)) : "\(fmt(abs($0))) \(unit)") + "." } ?? ""
         switch steps {
         case ...0: return "Déjà atteint : l'objectif devient de le garder dans la durée."
         case 1: return "Un palier au-dessus de toi : atteignable en 4 à 8 semaines de régularité." + gapText

@@ -147,7 +147,7 @@ final class NectarOrb {
         let gl = max(1e-6, (gx * gx + gy * gy).squareRoot())
         let ux = gx / gl, uy = gy / gl
         var k = 0
-        while px.count < target && k < 2 {
+        while px.count < target && k < 8 {
             k += 1
             var hi = 0, best = Double.greatestFiniteMagnitude
             for i in px.indices { let p = px[i] * ux + py[i] * uy; if p < best { best = p; hi = i } }
@@ -157,7 +157,7 @@ final class NectarOrb {
             px.append(nx); py.append(ny); vx.append(0); vy.append(0); seeds.append(Double.random(in: 0..<6.28))
         }
         k = 0
-        while px.count > target && px.count > 4 && k < 2 {
+        while px.count > target && px.count > 4 && k < 8 {
             k += 1
             var hi = 0, best = Double.greatestFiniteMagnitude
             for i in px.indices { let p = px[i] * ux + py[i] * uy; if p < best { best = p; hi = i } }
@@ -279,6 +279,65 @@ final class NectarOrb {
         ox.removeAll(); oy.removeAll()
     }
 
+    /// The liquid as one smooth shape: a density field from the droplets, cut at a level (marching squares, filled cell by cell)
+    private func surface(unit: Path, c: CGPoint, r: CGFloat) -> (fill: Path, edge: Path) {
+        guard let f = field, !px.isEmpty else { return (Path(), Path()) }
+        let ub = unit.boundingRect.insetBy(dx: -CGFloat(s), dy: -CGFloat(s))
+        let cell = max(Double(ub.width), Double(ub.height)) / 56
+        let nx = Int(Double(ub.width) / cell) + 2, ny = Int(Double(ub.height) / cell) + 2
+        let x0 = Double(ub.minX), y0 = Double(ub.minY)
+        var v = [Double](repeating: 0, count: nx * ny)
+        let R = 1.9 * s, R2 = R * R
+        let reach = Int(R / cell) + 1
+        for i in px.indices {
+            let gx = Int((px[i] - x0) / cell), gy = Int((py[i] - y0) / cell)
+            for jy in max(0, gy - reach)...min(ny - 1, gy + reach) {
+                let dy = y0 + Double(jy) * cell - py[i]
+                for jx in max(0, gx - reach)...min(nx - 1, gx + reach) {
+                    let dx = x0 + Double(jx) * cell - px[i]
+                    let q = (dx * dx + dy * dy) / R2
+                    if q < 1 { let w = 1 - q; v[jy * nx + jx] += w * w * w }
+                }
+            }
+        }
+        // close to the glass the liquid wets the wall: no gap between them
+        for jy in 0..<ny {
+            for jx in 0..<nx where v[jy * nx + jx] > 0.05 {
+                let d = f.sample(x0 + Double(jx) * cell, y0 + Double(jy) * cell).0
+                if d < 0.9 * s { v[jy * nx + jx] *= 1 + 1.2 * max(0, 1 - max(0, d) / (0.9 * s)) }
+            }
+        }
+        let T = 0.9
+        var path = Path()
+        var edge = Path()
+        func pt(_ gx: Double, _ gy: Double) -> CGPoint { CGPoint(x: c.x + CGFloat(x0 + gx * cell) * r, y: c.y + CGFloat(y0 + gy * cell) * r) }
+        for jy in 0..<(ny - 1) {
+            for jx in 0..<(nx - 1) {
+                let corners: [(Double, Double, Double)] = [(Double(jx), Double(jy), v[jy * nx + jx]), (Double(jx + 1), Double(jy), v[jy * nx + jx + 1]),
+                                                           (Double(jx + 1), Double(jy + 1), v[(jy + 1) * nx + jx + 1]), (Double(jx), Double(jy + 1), v[(jy + 1) * nx + jx])]
+                var inside = 0
+                for k in 0..<4 where corners[k].2 >= T { inside += 1 }
+                if inside == 0 { continue }
+                if inside == 4 { path.addRect(CGRect(origin: pt(Double(jx), Double(jy)), size: CGSize(width: CGFloat(cell) * r, height: CGFloat(cell) * r))); continue }
+                var poly: [CGPoint] = []
+                var cross: [CGPoint] = []
+                for k in 0..<4 {
+                    let a = corners[k], b = corners[(k + 1) % 4]
+                    if a.2 >= T { poly.append(pt(a.0, a.1)) }
+                    if (a.2 >= T) != (b.2 >= T) {
+                        let t = (T - a.2) / (b.2 - a.2)
+                        let q = pt(a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
+                        poly.append(q); cross.append(q)
+                    }
+                }
+                if poly.count >= 3 { path.addLines(poly); path.closeSubpath() }
+                var k = 0
+                while k + 1 < cross.count { edge.move(to: cross[k]); edge.addLine(to: cross[k + 1]); k += 2 }
+            }
+        }
+        return (path, edge)
+    }
+
     /// level 0…1; pal = deep, main, light, accent; shape = vessel outline in −1…1 (a sphere when nil); key = cache name of the shape
     func draw(_ ctx: inout GraphicsContext, c: CGPoint, r: CGFloat, level: Double, pal: [SIMD3<Double>], now: Double, glow: Double,
               shape: Path? = nil, key: String = "sphere", clearGlass: Bool = false) {
@@ -303,10 +362,9 @@ final class NectarOrb {
         var top = Double.greatestFiniteMagnitude, bottom = -Double.greatestFiniteMagnitude
         for i in px.indices { let p = px[i] * ux + py[i] * uy; top = min(top, p); bottom = max(bottom, p) }
         if px.isEmpty { top = 0; bottom = 1 }
-        let pr = CGFloat(s) * r * 0.66
-        let blur = pr * 0.6
         let pts = px.indices.map { CGPoint(x: c.x + CGFloat(px[$0]) * r, y: c.y + CGFloat(py[$0]) * r) }
-
+        let surf = surface(unit: unit, c: c, r: r)
+        let liquid = surf.fill
         // the empty glass
         if clearGlass {
             ctx.fill(outline, with: .linearGradient(Gradient(colors: [.white.opacity(0.55), .white.opacity(0.18), lcol(lmix(pal[2], lWhite, 0.5), 0.35)]),
@@ -319,45 +377,38 @@ final class NectarOrb {
             ctx.fill(outline, with: .radialGradient(Gradient(colors: [lcol(lmix(pal[0], lBlack, 0.45)), lcol(lmix(pal[0], lBlack, 0.88))]),
                                                     center: c, startRadius: 0, endRadius: r * 1.2))
         }
-        // the liquid
+        // the liquid: one continuous body, smoothed from the droplets
         ctx.drawLayer { lq in
             lq.clip(to: outline)
-            // a thin line of light along the surface: the same liquid, white, a hair higher
-            lq.drawLayer { rim in
-                rim.opacity = 0.9
-                rim.addFilter(.alphaThreshold(min: 0.5, color: .white))
-                rim.addFilter(.blur(radius: blur))
-                rim.translateBy(x: -ux * max(1.2, r / 55), y: -uy * max(1.2, r / 55))
-                for p in pts { rim.fill(Path(ellipseIn: CGRect(x: p.x - pr, y: p.y - pr, width: pr * 2, height: pr * 2)), with: .color(.white)) }
+            let lift = max(1.2, r / 50)
+            lq.fill(liquid.applying(CGAffineTransform(translationX: -ux * lift, y: -uy * lift)), with: .color(.white.opacity(0.85)))
+            let a = CGPoint(x: c.x + CGFloat(ux * top) * r, y: c.y + CGFloat(uy * top) * r)
+            let b = CGPoint(x: c.x + CGFloat(ux * bottom) * r, y: c.y + CGFloat(uy * bottom) * r)
+            lq.fill(liquid, with: .linearGradient(Gradient(stops: [
+                .init(color: lcol(lmix(pal[2], lWhite, 0.4)), location: 0),
+                .init(color: lcol(lmix(pal[2], pal[1], 0.45)), location: 0.1),
+                .init(color: lcol(pal[1]), location: 0.45),
+                .init(color: lcol(lmix(pal[0], lBlack, 0.25)), location: 1)]), startPoint: a, endPoint: b))
+            var inner = lq
+            inner.clip(to: liquid)
+            // light caught deep inside, slowly moving
+            let wob = sin(now * 1.3) * 0.1
+            let cc = CGPoint(x: (a.x + b.x) / 2 + CGFloat(wob) * r * 0.4, y: (a.y + b.y) / 2)
+            inner.blendMode = .plusLighter
+            inner.fill(Path(ellipseIn: CGRect(x: cc.x - r * 0.55, y: cc.y - r * 0.2, width: r * 1.1, height: r * 0.4)),
+                       with: .radialGradient(Gradient(colors: [lcol(lmix(pal[3], lWhite, 0.5), 0.35), lcol(pal[3], 0)]), center: cc, startRadius: 0, endRadius: r * 0.55))
+            // a few golden flecks carried by the flow
+            for i in stride(from: 0, to: pts.count, by: 14) {
+                let p = pts[i]
+                let tw = 0.2 + 0.8 * pow(0.5 + 0.5 * sin(now * 1.7 + seeds[i]), 6)
+                let sz = (0.4 + 0.6 * tw) * max(0.7, r / 90)
+                inner.fill(Path(ellipseIn: CGRect(x: p.x - sz, y: p.y - sz, width: sz * 2, height: sz * 2)),
+                           with: .color(Color(red: 1, green: 0.9, blue: 0.66).opacity(0.7 * tw)))
             }
-            lq.drawLayer { body in
-                body.drawLayer { m in
-                    m.addFilter(.alphaThreshold(min: 0.5, color: .white))
-                    m.addFilter(.blur(radius: blur))
-                    for p in pts { m.fill(Path(ellipseIn: CGRect(x: p.x - pr, y: p.y - pr, width: pr * 2, height: pr * 2)), with: .color(.white)) }
-                }
-                body.blendMode = .sourceAtop
-                let a = CGPoint(x: c.x + CGFloat(ux * top) * r, y: c.y + CGFloat(uy * top) * r)
-                let b = CGPoint(x: c.x + CGFloat(ux * bottom) * r, y: c.y + CGFloat(uy * bottom) * r)
-                body.fill(Path(outline.boundingRect.insetBy(dx: -4, dy: -4)), with: .linearGradient(Gradient(stops: [
-                    .init(color: lcol(lmix(pal[2], lWhite, 0.45)), location: 0),
-                    .init(color: lcol(lmix(pal[2], pal[1], 0.4)), location: 0.12),
-                    .init(color: lcol(pal[1]), location: 0.45),
-                    .init(color: lcol(lmix(pal[0], lBlack, 0.25)), location: 1)]), startPoint: a, endPoint: b))
-                // light caught deep inside, slowly moving
-                let wob = sin(now * 1.3) * 0.1
-                let cc = CGPoint(x: (a.x + b.x) / 2 + CGFloat(wob) * r * 0.4, y: (a.y + b.y) / 2)
-                body.fill(Path(ellipseIn: CGRect(x: cc.x - r * 0.5, y: cc.y - r * 0.18, width: r, height: r * 0.36)),
-                          with: .radialGradient(Gradient(colors: [lcol(lmix(pal[3], lWhite, 0.5), 0.45), lcol(pal[3], 0)]), center: cc, startRadius: 0, endRadius: r * 0.5))
-                // golden specks carried by the flow: you see the liquid move
-                for i in stride(from: 0, to: pts.count, by: 6) {
-                    let p = pts[i]
-                    let tw = 0.3 + 0.7 * pow(0.5 + 0.5 * sin(now * 1.7 + seeds[i]), 4)
-                    let sz = (0.5 + 0.9 * tw) * max(0.8, r / 70)
-                    body.fill(Path(ellipseIn: CGRect(x: p.x - sz, y: p.y - sz, width: sz * 2, height: sz * 2)),
-                              with: .color(Color(red: 1, green: 0.88, blue: 0.6).opacity(tw)))
-                }
-            }
+            // the surface itself catches the light
+            inner.blendMode = .normal
+            inner.stroke(surf.edge, with: .linearGradient(Gradient(colors: [.white.opacity(0.5), .white.opacity(0)]), startPoint: a,
+                                                      endPoint: CGPoint(x: a.x + CGFloat(ux) * r * 0.25, y: a.y + CGFloat(uy) * r * 0.25)), lineWidth: max(1.5, r / 22))
         }
         if clearGlass { return }
         // the glass: a bright sheen clipped to the vessel, a hard spark of light, a rim lit from behind
@@ -545,27 +596,84 @@ enum NectarVessel {
             .union(axon.strokedPath(StrokeStyle(lineWidth: 0.13, lineCap: .round, lineJoin: .round)))
     }()
 
-    /// A muscle: a spindle-shaped belly between two tendons
+    /// A quadriceps, front view: rectus femoris in the middle, vastus lateralis and vastus medialis (the teardrop) on each side,
+    /// the quadriceps tendon, the kneecap and the patellar ligament, with the sartorius crossing over
+    static let rectus: Path = {
+        var p = Path()
+        p.move(to: CGPoint(x: -0.06, y: -0.8))
+        p.addCurve(to: CGPoint(x: 0.17, y: 0.02), control1: CGPoint(x: 0.08, y: -0.62), control2: CGPoint(x: 0.19, y: -0.32))
+        p.addCurve(to: CGPoint(x: 0.05, y: 0.56), control1: CGPoint(x: 0.15, y: 0.28), control2: CGPoint(x: 0.09, y: 0.46))
+        p.addLine(to: CGPoint(x: -0.09, y: 0.56))
+        p.addCurve(to: CGPoint(x: -0.2, y: 0.02), control1: CGPoint(x: -0.14, y: 0.46), control2: CGPoint(x: -0.21, y: 0.28))
+        p.addCurve(to: CGPoint(x: -0.06, y: -0.8), control1: CGPoint(x: -0.2, y: -0.32), control2: CGPoint(x: -0.14, y: -0.62))
+        p.closeSubpath()
+        return p
+    }()
+    static let lateralis: Path = {
+        var p = Path()
+        p.move(to: CGPoint(x: 0.16, y: -0.88))
+        p.addCurve(to: CGPoint(x: 0.57, y: -0.24), control1: CGPoint(x: 0.42, y: -0.82), control2: CGPoint(x: 0.6, y: -0.56))
+        p.addCurve(to: CGPoint(x: 0.4, y: 0.42), control1: CGPoint(x: 0.56, y: 0.06), control2: CGPoint(x: 0.5, y: 0.28))
+        p.addCurve(to: CGPoint(x: 0.12, y: 0.66), control1: CGPoint(x: 0.3, y: 0.55), control2: CGPoint(x: 0.2, y: 0.64))
+        p.addLine(to: CGPoint(x: 0.1, y: 0.5))
+        p.addCurve(to: CGPoint(x: 0.15, y: -0.5), control1: CGPoint(x: 0.18, y: 0.1), control2: CGPoint(x: 0.19, y: -0.24))
+        p.addCurve(to: CGPoint(x: 0.16, y: -0.88), control1: CGPoint(x: 0.1, y: -0.66), control2: CGPoint(x: 0.1, y: -0.8))
+        p.closeSubpath()
+        return p
+    }()
+    static let medialis: Path = {
+        var p = Path()
+        p.move(to: CGPoint(x: -0.17, y: -0.3))
+        p.addCurve(to: CGPoint(x: -0.5, y: 0.38), control1: CGPoint(x: -0.36, y: -0.08), control2: CGPoint(x: -0.53, y: 0.16))
+        p.addCurve(to: CGPoint(x: -0.12, y: 0.69), control1: CGPoint(x: -0.47, y: 0.6), control2: CGPoint(x: -0.28, y: 0.71))
+        p.addLine(to: CGPoint(x: -0.07, y: 0.5))
+        p.addCurve(to: CGPoint(x: -0.17, y: -0.3), control1: CGPoint(x: -0.16, y: 0.24), control2: CGPoint(x: -0.21, y: 0.0))
+        p.closeSubpath()
+        return p
+    }()
+    static let sartorius: Path = {
+        var p = Path()
+        p.move(to: CGPoint(x: 0.12, y: -0.97))
+        p.addCurve(to: CGPoint(x: -0.47, y: 0.64), control1: CGPoint(x: -0.12, y: -0.6), control2: CGPoint(x: -0.42, y: -0.1))
+        return p.strokedPath(StrokeStyle(lineWidth: 0.075, lineCap: .round))
+    }()
     static let muscle: Path = {
-        var belly = Path()
-        belly.move(to: CGPoint(x: 0, y: -0.78))
-        belly.addCurve(to: CGPoint(x: 0.52, y: 0.0), control1: CGPoint(x: 0.3, y: -0.62), control2: CGPoint(x: 0.58, y: -0.32))
-        belly.addCurve(to: CGPoint(x: 0, y: 0.78), control1: CGPoint(x: 0.48, y: 0.34), control2: CGPoint(x: 0.28, y: 0.62))
-        belly.addCurve(to: CGPoint(x: -0.52, y: 0.0), control1: CGPoint(x: -0.28, y: 0.62), control2: CGPoint(x: -0.48, y: 0.34))
-        belly.addCurve(to: CGPoint(x: 0, y: -0.78), control1: CGPoint(x: -0.58, y: -0.32), control2: CGPoint(x: -0.3, y: -0.62))
-        belly.closeSubpath()
-        var tendons = Path()
-        tendons.move(to: CGPoint(x: 0, y: -0.7)); tendons.addLine(to: CGPoint(x: 0, y: -0.98))
-        tendons.move(to: CGPoint(x: 0, y: 0.7)); tendons.addLine(to: CGPoint(x: 0, y: 0.98))
-        return belly.union(tendons.strokedPath(StrokeStyle(lineWidth: 0.14, lineCap: .round)))
+        var tendon = Path()
+        tendon.addRoundedRect(in: CGRect(x: -0.12, y: 0.48, width: 0.25, height: 0.22), cornerSize: CGSize(width: 0.06, height: 0.06))
+        let patella = Path(ellipseIn: CGRect(x: -0.14, y: 0.6, width: 0.28, height: 0.25))
+        var lig = Path()
+        lig.move(to: CGPoint(x: 0, y: 0.8)); lig.addLine(to: CGPoint(x: 0.02, y: 0.98))
+        var top = Path()
+        top.move(to: CGPoint(x: -0.06, y: -0.78)); top.addLine(to: CGPoint(x: -0.05, y: -0.98))
+        return rectus.union(lateralis).union(medialis).union(sartorius).union(tendon).union(patella)
+            .union(lig.strokedPath(StrokeStyle(lineWidth: 0.13, lineCap: .round)))
+            .union(top.strokedPath(StrokeStyle(lineWidth: 0.08, lineCap: .round)))
     }()
 
-    /// Striations drawn on the muscle
+    /// The lines that make the quadriceps read: borders between the heads, feathered fibres, the kneecap
     static let fibres: Path = {
         var p = Path()
-        for x in stride(from: -0.36, through: 0.36, by: 0.12) {
-            p.move(to: CGPoint(x: x * 0.3, y: -0.6))
-            p.addQuadCurve(to: CGPoint(x: x * 0.3, y: 0.6), control: CGPoint(x: x * 1.6, y: 0))
+        p.addPath(rectus); p.addPath(lateralis); p.addPath(medialis)
+        p.addPath(Path(ellipseIn: CGRect(x: -0.14, y: 0.6, width: 0.28, height: 0.25)))
+        // rectus femoris: bipennate, fibres in chevrons on a central tendon
+        var y = -0.6
+        while y < 0.48 {
+            let w = 0.15 * sin(.pi * (y + 0.8) / 1.36)
+            p.move(to: CGPoint(x: -0.02 - w, y: y + 0.07)); p.addLine(to: CGPoint(x: -0.02, y: y)); p.addLine(to: CGPoint(x: -0.02 + w, y: y + 0.07))
+            y += 0.065
+        }
+        p.move(to: CGPoint(x: -0.02, y: -0.72)); p.addLine(to: CGPoint(x: -0.02, y: 0.5))
+        // vastus lateralis: long oblique fibres running down and in
+        y = -0.7
+        while y < 0.34 {
+            p.move(to: CGPoint(x: 0.5 - 0.12 * abs(y + 0.2), y: y)); p.addQuadCurve(to: CGPoint(x: 0.17, y: y + 0.2), control: CGPoint(x: 0.33, y: y + 0.13))
+            y += 0.075
+        }
+        // vastus medialis: short fibres sweeping to the kneecap
+        y = 0.0
+        while y < 0.6 {
+            p.move(to: CGPoint(x: -0.44 + 0.2 * max(0, y - 0.4), y: y + 0.02)); p.addQuadCurve(to: CGPoint(x: -0.1, y: y + 0.12), control: CGPoint(x: -0.28, y: y + 0.12))
+            y += 0.06
         }
         return p
     }()

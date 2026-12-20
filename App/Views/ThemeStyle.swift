@@ -30,13 +30,13 @@ enum ThemeKind: String, CaseIterable, Identifiable, Hashable {
         case .nutrition: return "fork.knife"
         }
     }
-    /// The six nectars around the royal cell of the hive (the élixir of the day = Recovery)
+    /// The six nectars around the royal cell of the hive (the nectar of the day = Recovery)
     static let orbit: [ThemeKind] = [.sleep, .heart, .breath, .nutrition, .effort, .performance]
 
     /// Name of the nectar this theme produces
     var nectar: String {
         switch self {
-        case .recovery: return "Élixir du jour"
+        case .recovery: return "Nectar du jour"
         case .sleep: return "Nectar de nuit"
         case .heart: return "Nectar de cœur"
         case .breath: return "Nectar de souffle"
@@ -157,7 +157,9 @@ extension View {
         self.environment(\.luxMetal, kind.metal)
             .tint(kind.metal.glow)
             .scrollContentBackground(.hidden)
-            .background(CelestialBackground(kind: kind, showBody: false).ignoresSafeArea())
+            .background(DepthBackdrop(theme: IrisThemes.theme(kind), focus: 160))
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .preferredColorScheme(.dark)
     }
 }
 

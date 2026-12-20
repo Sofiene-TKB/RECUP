@@ -121,8 +121,8 @@ struct SettingsView: View {
                         HStack {
                             Label("Clé Gemini", systemImage: "key.fill")
                             Spacer()
-                            Text(GeminiClient.shared.hasKey ? "Connectée" : "À ajouter")
-                                .foregroundStyle(GeminiClient.shared.hasKey ? Theme.recovery : Theme.caution)
+                            Text(GeminiClient.shared.anyKey ? "Connectée" : "À ajouter")
+                                .foregroundStyle(GeminiClient.shared.anyKey ? Theme.recovery : Theme.caution)
                         }
                     }
                 } header: {

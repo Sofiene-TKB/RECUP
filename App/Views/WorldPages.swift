@@ -8,7 +8,9 @@ private let wWhite = SIMD3<Double>(255, 255, 255)
 private let wBlack = SIMD3<Double>(0, 0, 0)
 
 extension IrisThemes {
-    static func theme(_ k: ThemeKind) -> IrisTheme { all.first { $0.kind == k } ?? all[0] }
+    static func theme(_ k: ThemeKind) -> IrisTheme { all.first { $0.kind == k } ?? nectar }
+    /// The universal nacre of the Nectar, for the pages that belong to no single theme
+    static let nectar = IrisTheme(name: "Nectar", kind: .coach, pal: [SIMD3(58, 36, 84), SIMD3(214, 150, 226), SIMD3(255, 226, 244), SIMD3(140, 206, 255)])
 }
 
 /// Small capsule buttons, one lit
@@ -285,7 +287,7 @@ struct BreathCore: View {
                 }
                 .allowsHitTesting(false)
             }
-            Text(feeling ? "Tu sens ta respiration dans ta main" : "Le nectar monte quand tu inspires · maintiens pour le sentir · penche pour le faire couler")
+            Text(feeling ? "Tu sens ta respiration dans ta main" : "Les poumons se gonflent avec toi · maintiens pour le sentir · penche pour le faire couler")
                 .font(.system(size: 12, weight: .light)).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.center)
         }
         .onAppear { MotionHub.shared.start(); PolarService.shared.ensureAccelerometer() }
@@ -295,10 +297,10 @@ struct BreathCore: View {
     private func draw(_ ctx: inout GraphicsContext, size: CGSize, now: Date) {
         let c = CGPoint(x: size.width / 2, y: size.height / 2)
         let t = now.timeIntervalSinceReferenceDate
-        let b: Double = LiveBody.shared.breathLive ? LiveBody.shared.breath(at: now) : sin(t * 2 * .pi / 5)
+        let b: Double = LiveBody.shared.breathLive ? LiveBody.shared.breath(at: now.addingTimeInterval(0.1)) : sin(t * 2 * .pi / 5)
         orb.step(t, tilt: MotionHub.shared.tilt, pulse: 0)
         let R = min(size.width, size.height) * 0.36
-        let core = R * (0.7 + 0.05 * b)
+        let core = R * 0.7
         ctx.fill(Path(ellipseIn: CGRect(x: c.x - R * 1.7, y: c.y - R * 1.7, width: R * 3.4, height: R * 3.4)),
                  with: .radialGradient(Gradient(colors: [wcol(pal[1], 0.35 + 0.2 * (b + 1) / 2), wcol(pal[1], 0)]), center: c, startRadius: core * 0.8, endRadius: R * 1.7))
         var lay = ctx
@@ -308,7 +310,8 @@ struct BreathCore: View {
             let rr = core * (1.1 + k * 1.1)
             lay.stroke(Path(ellipseIn: CGRect(x: c.x - rr, y: c.y - rr, width: rr * 2, height: rr * 2)), with: .color(wcol(pal[2], 0.18 * (1 - k))), lineWidth: 1)
         }
-        orb.draw(&ctx, c: c, r: core * 1.25, level: max(0.12, min(0.9, level + 0.12 * b)), pal: pal, now: t, glow: 0.6 + 0.3 * (b + 1) / 2, shape: NectarVessel.lungs, key: NectarVessel.key(.breath))
+        // the lungs inflate with you, at once: the liquid inside is carried with them, no delay
+        orb.draw(&ctx, c: c, r: core * 1.25 * (1 + 0.1 * b), level: max(0.15, min(0.85, level)), pal: pal, now: t, glow: 0.6 + 0.3 * (b + 1) / 2, shape: NectarVessel.lungs, key: NectarVessel.key(.breath))
     }
 }
 
@@ -633,11 +636,11 @@ struct PhysiqueWorldPage: View {
         return ScrollView {
             VStack(spacing: 18) {
                 ZStack {
-                    VesselHero(kind: .effort, level: min(1, max(0.1, now / max(target, 1))), height: 260, scale: 0.4)
+                    VesselHero(kind: .effort, level: min(1, max(0.1, now / max(target, 1))), height: 330, scale: 0.46)
                     VStack(spacing: 2) {
                         Text("nectar de l'effort").font(.system(size: 12, design: .serif).italic()).foregroundStyle(Color(red: 1, green: 0.86, blue: 0.6))
                     }
-                    .offset(y: 118).allowsHitTesting(false)
+                    .offset(y: 158).allowsHitTesting(false)
                 }
                 WorldTitle(text: "Effort du jour", tint: P[1])
                 VStack(alignment: .leading, spacing: 14) {

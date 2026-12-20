@@ -243,7 +243,7 @@ struct LabApparatus: View {
             }
             g.fill(Path(ellipseIn: CGRect(x: c.x - 7, y: 53, width: 14, height: 14)), with: .color(gold))
         case .recovery, .coach:
-            // the great flask of the élixir
+            // the great flask of the nectar
             var flask = Path()
             flask.move(to: CGPoint(x: c.x - 14, y: 10))
             flask.addLine(to: CGPoint(x: c.x - 14, y: 60))
