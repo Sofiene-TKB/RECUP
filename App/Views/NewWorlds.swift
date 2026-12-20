@@ -181,6 +181,31 @@ struct Hypnogram: View {
     private static func name(_ c: Character) -> String { switch c { case "W": return "Éveil"; case "R": return "Paradoxal"; case "L": return "Léger"; case "D": return "Profond"; default: return "Non mesuré" } }
     private func colour(_ c: Character) -> SIMD3<Double> { switch c { case "W": return SIMD3(255, 190, 120); case "R": return pal[3]; case "L": return pal[2]; default: return pal[1] } }
 
+    @ViewBuilder
+    private func readout(_ chars: [Character]) -> some View {
+        if let a = at, chars.count > 1 {
+            let span = phaseSpan(chars, a)
+            let c = chars[span.i]
+            HStack(spacing: 8) {
+                Circle().fill(xcol(colour(c))).frame(width: 8, height: 8)
+                Text("\(Fmt.time(start.addingTimeInterval(Double(span.i) * 60))) · \(Hypnogram.name(c))").font(.system(size: 14, weight: .medium)).foregroundStyle(.white)
+                Spacer()
+                Text("de \(Fmt.time(start.addingTimeInterval(Double(span.j) * 60))) à \(Fmt.time(start.addingTimeInterval(Double(span.e + 1) * 60))) · \(span.e - span.j + 1) min")
+                    .font(.system(size: 11, weight: .light)).foregroundStyle(.white.opacity(0.7))
+            }
+        } else {
+            Text("Glisse le doigt sur la courbe pour lire chaque minute de ta nuit").font(.system(size: 11, weight: .light)).foregroundStyle(.white.opacity(0.55))
+        }
+    }
+
+    private func phaseSpan(_ chars: [Character], _ a: CGFloat) -> (i: Int, j: Int, e: Int) {
+        let i = max(0, min(chars.count - 1, Int(a / max(1, width) * CGFloat(chars.count - 1))))
+        let c = chars[i]
+        var j = i; while j > 0 && chars[j - 1] == c { j -= 1 }
+        var e = i; while e < chars.count - 1 && chars[e + 1] == c { e += 1 }
+        return (i, j, e)
+    }
+
     var body: some View {
         let chars = Array(hypno)
         VStack(alignment: .leading, spacing: 8) {
@@ -231,24 +256,7 @@ struct Hypnogram: View {
                 .sensoryFeedback(.selection, trigger: idx.map { Hypnogram.name(chars[$0]) } ?? "")
             }
             .frame(height: 130)
-            Group {
-                if let a = at, chars.count > 1 {
-                    let i = max(0, min(chars.count - 1, Int(a / max(1, width) * CGFloat(chars.count - 1))))
-                    let t = start.addingTimeInterval(Double(i) * 60)
-                    let c = chars[i]
-                    var j = i; while j > 0 && chars[j - 1] == c { j -= 1 }
-                    var e = i; while e < chars.count - 1 && chars[e + 1] == c { e += 1 }
-                    HStack(spacing: 8) {
-                        Circle().fill(xcol(colour(c))).frame(width: 8, height: 8)
-                        Text("\(Fmt.time(t)) · \(Hypnogram.name(c))").font(.system(size: 14, weight: .medium)).foregroundStyle(.white)
-                        Spacer()
-                        Text("de \(Fmt.time(start.addingTimeInterval(Double(j) * 60))) à \(Fmt.time(start.addingTimeInterval(Double(e + 1) * 60))) · \(e - j + 1) min")
-                            .font(.system(size: 11, weight: .light)).foregroundStyle(.white.opacity(0.7))
-                    }
-                } else {
-                    Text("Glisse le doigt sur la courbe pour lire chaque minute de ta nuit").font(.system(size: 11, weight: .light)).foregroundStyle(.white.opacity(0.55))
-                }
-            }
+            readout(chars)
             .frame(height: 20)
         }
     }
