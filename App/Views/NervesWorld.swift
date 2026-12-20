@@ -154,6 +154,10 @@ struct NervesWorldPage: View {
                     tile("Nuit", engine.lastNight?.rmssd.map { "\(Int($0.rounded()))" } ?? "—", "ms", P)
                     tile("Ta normale", engine.hrvNormalMean.map { "\(Int($0.rounded()))" } ?? "—", "ms", P)
                 }
+                let week = engine.nights.filter { $0.found }.suffix(7).compactMap { $0.rmssd }.sorted()
+                let hrv7 = week.count >= 3 ? week[week.count / 2] : nil
+                WorldTitle(text: "Objectif de VFC", tint: P[1])
+                TierSpine(scale: .hrv(age: Prefs.age), value: hrv7, tint: P[1]).worldCard(P[1])
                 if let d = defs.first(where: { $0.id == "hrv" }) {
                     NavigationLink { WorldMetricView(def: d, theme: th) } label: {
                         WorldCurve(title: "Variabilité cardiaque", values: engine.nights.suffix(30).compactMap { $0.rmssd }, unit: "ms", tint: P[1]).worldCard(P[1])

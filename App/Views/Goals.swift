@@ -62,6 +62,13 @@ enum GoalGuides {
                     ("Lumière du jour le matin", "10 minutes dehors au réveil recalent ton horloge pour t'endormir plus tôt le soir."),
                     ("Caféine avant 14 h", "Elle reste active 6 à 8 h dans le corps."),
                     ("Sieste courte si besoin", "20 minutes avant 16 h, jamais plus tard.")]
+        case "nerves.hrv":
+            return [("Endurance douce, beaucoup", "3 à 5 séances par semaine de 30 à 60 min en zone 2 : c'est ce qui fait le plus monter la VFC, en 6 à 12 semaines. Les sportifs d'endurance ont les VFC les plus hautes."),
+                    ("Dose l'intensité", "Garde les séances très dures à 1 ou 2 par semaine, et allège quand ta VFC du matin passe sous ta normale : on progresse quand on récupère."),
+                    ("Sommeil long et régulier", "8 h, mêmes horaires chaque jour. Une nuit courte fait chuter la VFC dès le lendemain."),
+                    ("Zéro alcool le soir", "Même un ou deux verres écrasent la VFC de la nuit, souvent de 20 % ou plus."),
+                    ("Respiration lente quotidienne", "10 minutes par jour à 6 respirations par minute entraînent le nerf vague comme un muscle."),
+                    ("Hydratation et poids de forme", "La déshydratation et l'excès de graisse abdominale baissent la VFC.")]
         case "nerves.ratio":
             return [("Respiration lente, deux fois par jour", "5 minutes à 6 respirations par minute (4 s / 6 s), par exemple au réveil et en fin d'après-midi. C'est l'outil le plus direct pour activer le nerf vague."),
                     ("Des pauses vraiment calmes", "Toutes les 90 minutes, 2 minutes sans écran, épaules relâchées, expiration longue. Les heures de tension se coupent en morceaux."),

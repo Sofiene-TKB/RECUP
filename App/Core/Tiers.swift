@@ -85,6 +85,17 @@ struct TierScale {
                                      limits: [0.5, 0.7, 1.0, 1.3, 1.7, 2.2],
                                      note: "Repère scientifique : au repos, le rapport LF/HF (sympathique sur parasympathique) se situe habituellement entre 1,5 et 2 ; plus il est bas, plus le frein parasympathique domine. Sur 24 h, la nuit et les moments calmes doivent l'emporter : sous 1, ton corps passe plus de temps à récupérer qu'en tension. Ici le rapport compte les heures au repos où la ceinture mesure de la tension (indice de Baevsky au-dessus de 150) par rapport aux heures calmes.", digits: 2)
 
+    /// Nightly HRV (RMSSD, first 4 h of sleep), 7-night median. Tiers set for a man of 20–24 and lowered with age:
+    /// in a population of 84 000 adults the median falls about 2.5 % per year after 22 (Lifelines, 10-s ECG at rest);
+    /// night values run higher than daytime ones, and trained athletes sit well above the sedentary.
+    static func hrv(age: Int) -> TierScale {
+        let f = age <= 22 ? 1.0 : max(0.5, 1 - 0.025 * Double(age - 22))
+        let base: [Double] = [110, 90, 75, 60, 48, 35]
+        return TierScale(id: "nerves.hrv", title: "VFC de la nuit (médiane 7 nuits)", unit: "ms", lowerIsBetter: false,
+                         limits: base.map { ($0 * f).rounded() },
+                         note: "Repères pour ton âge (\(age) ans). Chez les hommes de 20 à 24 ans, la VFC médiane au repos est d'environ 48 ms ; les sportifs entraînés en endurance montent couramment à 75–80 ms, et la nuit donne des valeurs plus hautes que la journée. La VFC dépend aussi beaucoup de la génétique : ta progression compte plus que la comparaison avec les autres.")
+    }
+
     /// The goal suggested when none is chosen: the next tier above where you are
     func recommended(for v: Double?) -> Int? {
         guard let v else { return nil }
